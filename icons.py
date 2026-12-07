@@ -1,0 +1,114 @@
+"""The SnipIQ logo, plus the small toolbar icons (drawn by code)."""
+import os
+import sys
+
+from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+
+WHITE = "#f2f2f2"
+
+
+def _plus(p, x, y):
+    p.drawLine(QPointF(x - 5, y), QPointF(x + 5, y))
+    p.drawLine(QPointF(x, y - 5), QPointF(x, y + 5))
+
+
+def _corner_box(p):
+    """A rounded box with its lower right corner left open (room for a plus)."""
+    path = QPainterPath(QPointF(17, 25))
+    path.lineTo(9, 25)
+    path.quadTo(5, 25, 5, 21)
+    path.lineTo(5, 10)
+    path.quadTo(5, 6, 9, 6)
+    path.lineTo(23, 6)
+    path.quadTo(27, 6, 27, 10)
+    path.lineTo(27, 16)
+    p.drawPath(path)
+
+
+def draw(name, p, color):
+    """Draws the icon called `name` inside a 32 x 32 square."""
+    p.setPen(QPen(QColor(color), 2.2, Qt.PenStyle.SolidLine,
+                  Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    if name == "photo":
+        p.drawRoundedRect(QRectF(4, 6, 24, 20), 5, 5)
+    elif name == "rectangle":
+        _corner_box(p)
+        _plus(p, 24, 24)
+    elif name == "window":
+        _corner_box(p)
+        p.drawLine(QPointF(5, 12), QPointF(27, 12))
+        _plus(p, 24, 24)
+    elif name == "fullscreen":
+        p.drawRoundedRect(QRectF(3, 7, 26, 18), 5, 5)
+        for x, y, dx, dy in [(8, 12, 4, 4), (24, 12, -4, 4), (8, 20, 4, -4), (24, 20, -4, -4)]:
+            p.drawLine(QPointF(x, y), QPointF(x + dx, y))
+            p.drawLine(QPointF(x, y), QPointF(x, y + dy))
+    elif name == "freeform":
+        path = QPainterPath(QPointF(18, 25))
+        path.cubicTo(6, 29, 1, 20, 7, 15)
+        path.cubicTo(6, 4, 25, 2, 27, 16)
+        p.drawPath(path)
+        _plus(p, 24, 24)
+    elif name == "editor":
+        p.drawRoundedRect(QRectF(4, 5, 21, 21), 4, 4)
+        p.drawLine(QPointF(7, 22), QPointF(14, 15))
+        p.drawLine(QPointF(14, 15), QPointF(17, 18))
+        p.setPen(QPen(QColor(color), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawLine(QPointF(19, 27), QPointF(28, 18))
+    elif name == "dropper":
+        p.drawLine(QPointF(5, 27), QPointF(8, 20))
+        p.drawLine(QPointF(8, 20), QPointF(18, 10))
+        p.drawLine(QPointF(5, 27), QPointF(12, 24))
+        p.drawLine(QPointF(12, 24), QPointF(22, 14))
+        p.drawLine(QPointF(15, 7), QPointF(25, 17))
+        p.drawEllipse(QRectF(19, 4, 9, 9))
+    elif name == "text":
+        for x, y, dx, dy in [(4, 4, 6, 6), (28, 4, -6, 6), (4, 28, 6, -6), (28, 28, -6, -6)]:
+            p.drawLine(QPointF(x, y), QPointF(x + dx, y))
+            p.drawLine(QPointF(x, y), QPointF(x, y + dy))
+        for y, end in [(11, 22), (16, 22), (21, 17)]:
+            p.drawLine(QPointF(10, y), QPointF(end, y))
+    elif name == "close":
+        p.drawLine(QPointF(8, 8), QPointF(24, 24))
+        p.drawLine(QPointF(24, 8), QPointF(8, 24))
+    elif name == "pen":
+        p.drawPolygon(QPolygonF([QPointF(6, 26), QPointF(8, 19), QPointF(21, 6),
+                                 QPointF(26, 11), QPointF(13, 24)]))
+    elif name == "highlighter":
+        p.drawPolygon(QPolygonF([QPointF(9, 17), QPointF(20, 6), QPointF(26, 12),
+                                 QPointF(15, 23)]))
+        p.drawLine(QPointF(9, 17), QPointF(7, 24))
+        p.drawLine(QPointF(7, 24), QPointF(15, 23))
+        p.setPen(QPen(QColor("#ffe600"), 4))
+        p.drawLine(QPointF(5, 29), QPointF(27, 29))
+    elif name == "line":
+        p.drawLine(QPointF(6, 26), QPointF(26, 6))
+    elif name == "arrow":
+        p.drawLine(QPointF(6, 26), QPointF(26, 6))
+        p.drawLine(QPointF(26, 6), QPointF(15, 7))
+        p.drawLine(QPointF(26, 6), QPointF(25, 17))
+    elif name == "box":
+        p.drawRect(QRectF(5, 8, 22, 17))
+
+
+def icon(name, color=WHITE):
+    pix = QPixmap(64, 64)
+    pix.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.scale(2, 2)
+    draw(name, p, color)
+    p.end()
+    return QIcon(pix)
+
+
+def resource_path(name):
+    """Finds a file both when running the code and inside the .exe."""
+    folder = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(folder, name)
+
+
+def app_icon():
+    return QIcon(resource_path("logo.png"))
