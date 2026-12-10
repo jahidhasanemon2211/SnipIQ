@@ -1,0 +1,40 @@
+name: Build installer
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install requirements
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Build SnipIQ.exe
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name SnipIQ --icon app.ico --add-data "logo.png;." --collect-all winrt main.py
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $version = "${{ github.event.release.tag_name }}".TrimStart("v")
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" installer.iss
+
+      - name: Attach the installer to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: installer_output/SnipIQ-Setup.exe
