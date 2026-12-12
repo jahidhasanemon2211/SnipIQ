@@ -91,6 +91,10 @@ def draw(name, p, color):
         p.drawLine(QPointF(26, 6), QPointF(25, 17))
     elif name == "box":
         p.drawRect(QRectF(5, 8, 22, 17))
+    elif name == "type":
+        p.drawLine(QPointF(7, 8), QPointF(25, 8))
+        p.drawLine(QPointF(16, 8), QPointF(16, 26))
+        p.drawLine(QPointF(12, 26), QPointF(20, 26))
 
 
 def icon(name, color=WHITE):

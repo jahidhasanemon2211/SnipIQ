@@ -4,17 +4,18 @@ import os
 from datetime import datetime
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, QStandardPaths, Qt, pyqtSignal
-from PyQt6.QtGui import (QColor, QGuiApplication, QImage, QKeySequence, QPainter,
-                         QPainterPath, QPen, QPolygonF, QShortcut)
+from PyQt6.QtGui import (QColor, QFont, QFontMetricsF, QGuiApplication, QImage, QKeySequence,
+                         QPainter, QPainterPath, QPen, QPolygonF, QShortcut)
 from PyQt6.QtWidgets import (QButtonGroup, QColorDialog, QFileDialog, QFrame, QHBoxLayout,
-                             QLabel, QMainWindow, QMessageBox, QPushButton, QSlider,
+                             QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton,
+                             QSlider,
                              QToolButton, QVBoxLayout, QWidget)
 
 from icons import app_icon, icon
 
 TOOLS = [("pen", "Pen (P)", "P"), ("highlighter", "Highlighter (H)", "H"),
          ("line", "Line (L)", "L"), ("arrow", "Arrow (A)", "A"),
-         ("box", "Box / Rectangle (B)", "B")]
+         ("box", "Box / Rectangle (B)", "B"), ("type", "Text (T)", "T")]
 COLORS = ["#e81123", "#ff8c00", "#ffe600", "#16c60c", "#0078d4", "#8e44ad",
           "#000000", "#ffffff"]
 CREDIT = "Handcrafted with \u2764\ufe0f by Md Jahid Hasan Emon"
@@ -29,8 +30,22 @@ QLabel#credit { color: #9a9a9a; font-size: 11px; padding: 4px; background: #2020
 """
 
 
+def text_font(size):
+    font = QFont("Segoe UI")
+    font.setPixelSize(max(6, int(size)))
+    font.setBold(True)
+    return font
+
+
 def draw_shape(p, shape):
     kind, points = shape["kind"], shape["points"]
+    if kind == "type":
+        font = text_font(shape["width"])
+        p.setFont(font)
+        p.setPen(QColor(shape["color"]))
+        p.drawText(QPointF(points[0].x(), points[0].y() + QFontMetricsF(font).ascent()),
+                   shape["text"])
+        return
     color, width = QColor(shape["color"]), shape["width"]
     cap = Qt.PenCapStyle.RoundCap
     if kind == "highlighter":
@@ -72,6 +87,17 @@ def draw_shape(p, shape):
                                  QPointF(base.x() + uy * side, base.y() - ux * side)]))
 
 
+class TextBox(QLineEdit):
+    """The small box you type into when placing text. Enter = done, Esc = cancel."""
+    cancelled = pyqtSignal()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.cancelled.emit()
+            return
+        super().keyPressEvent(event)
+
+
 class Canvas(QWidget):
     changed = pyqtSignal()
 
@@ -85,8 +111,65 @@ class Canvas(QWidget):
         self.color = COLORS[0]
         self.width_setting = 4
         self.dirty = False
+        self.text_box = None
+        self.text_anchor = None
+        self.text_color = self.color
+        self.text_size = 24
         self.setCursor(Qt.CursorShape.CrossCursor)
         self.setMinimumSize(300, 200)
+
+    def set_tool(self, name):
+        self.commit_text()
+        self.tool = name
+        self.setCursor(Qt.CursorShape.IBeamCursor if name == "type"
+                       else Qt.CursorShape.CrossCursor)
+
+    def begin_text(self, position):
+        """Opens a box at the clicked spot; the text is added when the user presses Enter."""
+        self.commit_text()
+        zoom = self.view()[1]
+        self.text_anchor = self.to_image(position)
+        self.text_color = self.color
+        self.text_size = (self.width_setting * 3 + 12) * max(1.0, self.devicePixelRatioF())
+        box = TextBox(self)
+        font = text_font(self.text_size * zoom)
+        box.setFont(font)
+        box.setStyleSheet(f"QLineEdit {{ background: rgba(0, 0, 0, 90); color: {self.text_color};"
+                          "border: 1px dashed #4cc2ff; padding: 0 4px; }")
+        box.setPlaceholderText("Type, then press Enter")
+        height = int(QFontMetricsF(font).height()) + 10
+        box.setFixedHeight(height)
+        box.setFixedWidth(220)
+        box.textChanged.connect(lambda text, b=box: b.setFixedWidth(
+            max(220, int(QFontMetricsF(b.font()).horizontalAdvance(text)) + 40)))
+        box.editingFinished.connect(self.commit_text)
+        box.cancelled.connect(self.cancel_text)
+        box.move(int(position.x()), int(position.y()))
+        box.show()
+        box.setFocus()
+        self.text_box = box
+
+    def commit_text(self):
+        box, self.text_box = self.text_box, None
+        if box is None:
+            return
+        text = box.text().strip()
+        box.hide()
+        box.deleteLater()
+        if text:
+            self.shapes.append({"kind": "type", "color": self.text_color,
+                                "width": self.text_size, "text": text,
+                                "points": [self.text_anchor]})
+            self.undone.clear()
+            self.dirty = True
+            self.update()
+            self.changed.emit()
+
+    def cancel_text(self):
+        box, self.text_box = self.text_box, None
+        if box is not None:
+            box.hide()
+            box.deleteLater()
 
     def view(self):
         """Where the picture sits inside the widget, and its zoom level."""
@@ -120,7 +203,12 @@ class Canvas(QWidget):
         if event.button() != Qt.MouseButton.LeftButton:
             return
         if not self.view()[0].contains(event.position()):
+            self.commit_text()
             return
+        if self.tool == "type":
+            self.begin_text(event.position())
+            return
+        self.commit_text()
         # Keep line thickness comfortable on high resolution screens.
         width = self.width_setting * max(1.0, self.devicePixelRatioF())
         self.active = {"kind": self.tool, "color": self.color, "width": width,
@@ -165,6 +253,7 @@ class Canvas(QWidget):
 
     def result(self):
         """The screenshot with all drawings on it, at full quality."""
+        self.commit_text()
         output = self.image.convertToFormat(QImage.Format.Format_RGB32)
         p = QPainter(output)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -295,7 +384,7 @@ class Editor(QMainWindow):
         self.redo_button.setEnabled(bool(self.canvas.undone))
 
     def pick_tool(self, name):
-        self.canvas.tool = name
+        self.canvas.set_tool(name)
 
     def pick_color(self, value):
         self.canvas.color = value
@@ -335,6 +424,7 @@ class Editor(QMainWindow):
         return True
 
     def closeEvent(self, event):
+        self.canvas.commit_text()
         if self.canvas.dirty:
             buttons = QMessageBox.StandardButton
             answer = QMessageBox.question(
