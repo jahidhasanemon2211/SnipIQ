@@ -15,7 +15,8 @@ from icons import app_icon, icon
 
 TOOLS = [("pen", "Pen (P)", "P"), ("highlighter", "Highlighter (H)", "H"),
          ("line", "Line (L)", "L"), ("arrow", "Arrow (A)", "A"),
-         ("box", "Box / Rectangle (B)", "B"), ("type", "Text (T)", "T")]
+         ("box", "Box / Rectangle (B)", "B"), ("type", "Text (T)", "T"),
+         ("move", "Move marks and text (V)", "V")]
 COLORS = ["#e81123", "#ff8c00", "#ffe600", "#16c60c", "#0078d4", "#8e44ad",
           "#000000", "#ffffff"]
 CREDIT = "Handcrafted with \u2764\ufe0f by Md Jahid Hasan Emon"
@@ -87,6 +88,36 @@ def draw_shape(p, shape):
                                  QPointF(base.x() + uy * side, base.y() - ux * side)]))
 
 
+def segment_distance(pt, a, b):
+    dx, dy = b.x() - a.x(), b.y() - a.y()
+    length2 = dx * dx + dy * dy
+    if length2 == 0:
+        return math.hypot(pt.x() - a.x(), pt.y() - a.y())
+    t = max(0.0, min(1.0, ((pt.x() - a.x()) * dx + (pt.y() - a.y()) * dy) / length2))
+    return math.hypot(pt.x() - (a.x() + t * dx), pt.y() - (a.y() + t * dy))
+
+
+def hit_shape(shape, pt, slack):
+    """Is the point on (or close to) this drawing?"""
+    kind, points = shape["kind"], shape["points"]
+    if kind == "type":
+        metrics = QFontMetricsF(text_font(shape["width"]))
+        rect = QRectF(points[0].x(), points[0].y(),
+                      metrics.horizontalAdvance(shape["text"]), metrics.height())
+        return rect.adjusted(-slack, -slack, slack, slack).contains(pt)
+    reach = shape["width"] * (4 if kind == "highlighter" else 1) / 2 + slack
+    if kind == "box":
+        box = QRectF(points[0], points[-1]).normalized()
+        return box.adjusted(-reach, -reach, reach, reach).contains(pt)
+    if len(points) == 1:
+        return math.hypot(pt.x() - points[0].x(), pt.y() - points[0].y()) <= reach
+    return any(segment_distance(pt, a, b) <= reach for a, b in zip(points, points[1:]))
+
+
+def shift_shape(shape, dx, dy):
+    shape["points"] = [QPointF(p.x() + dx, p.y() + dy) for p in shape["points"]]
+
+
 class TextBox(QLineEdit):
     """The small box you type into when placing text. Enter = done, Esc = cancel."""
     cancelled = pyqtSignal()
@@ -105,8 +136,12 @@ class Canvas(QWidget):
         super().__init__()
         self.image = image
         self.shapes = []
+        self.history = []  # what was done: ("add", shape) or ("move", shape, dx, dy)
         self.undone = []
         self.active = None
+        self.moving = None
+        self.move_last = None
+        self.move_total = [0.0, 0.0]
         self.tool = "pen"
         self.color = COLORS[0]
         self.width_setting = 4
@@ -121,8 +156,14 @@ class Canvas(QWidget):
     def set_tool(self, name):
         self.commit_text()
         self.tool = name
-        self.setCursor(Qt.CursorShape.IBeamCursor if name == "type"
-                       else Qt.CursorShape.CrossCursor)
+        cursors = {"type": Qt.CursorShape.IBeamCursor, "move": Qt.CursorShape.OpenHandCursor}
+        self.setCursor(cursors.get(name, Qt.CursorShape.CrossCursor))
+
+    def add_shape(self, shape):
+        self.shapes.append(shape)
+        self.history.append(("add", shape))
+        self.undone.clear()
+        self.dirty = True
 
     def begin_text(self, position):
         """Opens a box at the clicked spot; the text is added when the user presses Enter."""
@@ -157,11 +198,9 @@ class Canvas(QWidget):
         box.hide()
         box.deleteLater()
         if text:
-            self.shapes.append({"kind": "type", "color": self.text_color,
-                                "width": self.text_size, "text": text,
-                                "points": [self.text_anchor]})
-            self.undone.clear()
-            self.dirty = True
+            self.add_shape({"kind": "type", "color": self.text_color,
+                            "width": self.text_size, "text": text,
+                            "points": [self.text_anchor]})
             self.update()
             self.changed.emit()
 
@@ -209,6 +248,16 @@ class Canvas(QWidget):
             self.begin_text(event.position())
             return
         self.commit_text()
+        if self.tool == "move":
+            point = self.to_image(event.position())
+            slack = 8 / self.view()[1]
+            for shape in reversed(self.shapes):  # the top-most drawing first
+                if hit_shape(shape, point, slack):
+                    self.moving, self.move_last = shape, point
+                    self.move_total = [0.0, 0.0]
+                    self.setCursor(Qt.CursorShape.ClosedHandCursor)
+                    break
+            return
         # Keep line thickness comfortable on high resolution screens.
         width = self.width_setting * max(1.0, self.devicePixelRatioF())
         self.active = {"kind": self.tool, "color": self.color, "width": width,
@@ -216,6 +265,15 @@ class Canvas(QWidget):
         self.update()
 
     def mouseMoveEvent(self, event):
+        if self.moving:
+            point = self.to_image(event.position())
+            dx, dy = point.x() - self.move_last.x(), point.y() - self.move_last.y()
+            shift_shape(self.moving, dx, dy)
+            self.move_total[0] += dx
+            self.move_total[1] += dy
+            self.move_last = point
+            self.update()
+            return
         if not self.active:
             return
         point = self.to_image(event.position())
@@ -226,27 +284,55 @@ class Canvas(QWidget):
         self.update()
 
     def mouseReleaseEvent(self, event):
-        if event.button() != Qt.MouseButton.LeftButton or not self.active:
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if self.moving:
+            dx, dy = self.move_total
+            if abs(dx) > 0.5 or abs(dy) > 0.5:
+                self.history.append(("move", self.moving, dx, dy))
+                self.undone.clear()
+                self.dirty = True
+            self.moving = None
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
+            self.update()
+            self.changed.emit()
+            return
+        if not self.active:
             return
         is_freehand = self.active["kind"] in ("pen", "highlighter")
         if is_freehand or len(self.active["points"]) > 1:
-            self.shapes.append(self.active)
-            self.undone.clear()
-            self.dirty = True
+            self.add_shape(self.active)
         self.active = None
         self.update()
         self.changed.emit()
 
+    def apply(self, action, forward):
+        """Does or reverses one step from the history."""
+        kind, shape = action[0], action[1]
+        if kind == "add":
+            if forward:
+                self.shapes.append(shape)
+            else:
+                self.shapes = [item for item in self.shapes if item is not shape]
+        else:
+            sign = 1 if forward else -1
+            shift_shape(shape, sign * action[2], sign * action[3])
+
     def undo(self):
-        if self.shapes:
-            self.undone.append(self.shapes.pop())
+        self.commit_text()
+        if self.history:
+            action = self.history.pop()
+            self.apply(action, forward=False)
+            self.undone.append(action)
             self.dirty = True
             self.update()
             self.changed.emit()
 
     def redo(self):
         if self.undone:
-            self.shapes.append(self.undone.pop())
+            action = self.undone.pop()
+            self.apply(action, forward=True)
+            self.history.append(action)
             self.dirty = True
             self.update()
             self.changed.emit()
@@ -380,7 +466,7 @@ class Editor(QMainWindow):
         self.move(area.center().x() - width // 2, area.center().y() - height // 2)
 
     def update_buttons(self):
-        self.undo_button.setEnabled(bool(self.canvas.shapes))
+        self.undo_button.setEnabled(bool(self.canvas.history))
         self.redo_button.setEnabled(bool(self.canvas.undone))
 
     def pick_tool(self, name):

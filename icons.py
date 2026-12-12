@@ -91,6 +91,14 @@ def draw(name, p, color):
         p.drawLine(QPointF(26, 6), QPointF(25, 17))
     elif name == "box":
         p.drawRect(QRectF(5, 8, 22, 17))
+    elif name == "move":
+        p.drawLine(QPointF(16, 4), QPointF(16, 28))
+        p.drawLine(QPointF(4, 16), QPointF(28, 16))
+        heads = [((16, 4), (12, 8), (20, 8)), ((16, 28), (12, 24), (20, 24)),
+                 ((4, 16), (8, 12), (8, 20)), ((28, 16), (24, 12), (24, 20))]
+        for tip, left, right in heads:
+            p.drawLine(QPointF(*tip), QPointF(*left))
+            p.drawLine(QPointF(*tip), QPointF(*right))
     elif name == "type":
         p.drawLine(QPointF(7, 8), QPointF(25, 8))
         p.drawLine(QPointF(16, 8), QPointF(16, 26))
