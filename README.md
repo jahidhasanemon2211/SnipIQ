@@ -1,29 +1,172 @@
+<div align="center">
+
+<img src="logo.png" alt="SnipIQ logo" width="120">
+
 # SnipIQ
 
-A lightweight screenshot and annotation app for Windows, inspired by the
-Windows 11 Snipping Tool. It runs quietly in the system tray and opens with
-a global shortcut.
+**A fast, lightweight screenshot and annotation tool for Windows.**
+Snip, mark up, extract text and pick colors, all from the system tray and fully offline.
 
-## Features
-- Global shortcuts: `Win + Shift + S` and `PrtSc` (customizable)
-- Floating dark capture bar with Rectangle, Window, Full screen and Freeform modes
-- Color picker: click any pixel to copy its HEX code
-- Text extractor: drag over text to copy it (offline, uses Windows OCR)
-- Screenshots are copied to the clipboard automatically
-- Dark editor with Pen, Highlighter, Line, Arrow, Box, color presets, Undo/Redo, Copy and Save
-- Works fully offline, with no network or upload code
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4)
+![Python](https://img.shields.io/badge/python-3.13-3776ab)
+![GUI](https://img.shields.io/badge/GUI-PyQt6-41cd52)
+![Offline](https://img.shields.io/badge/works-100%25%20offline-4cc2ff)
 
-## Run from source
-    py -3.13 -m venv venv
-    venv\Scripts\python.exe -m pip install -r requirements.txt
-    venv\Scripts\python.exe main.py
+[Download](#-download) · [Features](#-features) · [Shortcuts](#-keyboard-shortcuts) · [Run from source](#-run-from-source) · [Build](#-build-the-exe-and-installer)
 
-## Build the .exe
-    .\build.bat
+</div>
+
+---
+
+## ✨ Features
+
+### Capture
+- **Global shortcuts:** `Win + Shift + S` and `PrtSc`, both customizable from the tray menu
+- **Four snip modes:** Rectangle, Window, Full screen and Freeform
+- **Floating dark capture bar** inspired by the Windows 11 Snipping Tool
+- **Multi-monitor support:** the screen under your cursor gets the bar
+- **Auto-copy:** every snip goes to the clipboard the moment you take it
+
+### Tools on the capture bar
+- **Color picker:** click any pixel on screen to copy its HEX code, with a zoom loupe
+- **Text extractor (OCR):** drag over any text to copy it, using the offline OCR engine built into Windows
+- **Editor on/off:** choose whether a snip opens the editor or is only copied
+
+### Dark editor
+- **Pen**, **Highlighter**, **Line**, **Arrow**, **Box** and **Text**
+- **Move tool:** drag any mark or text to a new place
+- Color presets, any custom color, and adjustable thickness
+- **Undo / Redo** (including moves), **Copy** and **Save** (PNG or JPEG)
+
+### Everything else
+- Runs quietly in the **system tray** (New Snip, Shortcut Settings, Exit)
+- Optional **start with Windows**
+- Single instance: launching it again simply starts a new snip
+- No account, no telemetry, no network code
+
+---
+
+## 📥 Download
+
+1. Open the [**Releases**](../../releases) page.
+2. Download **`SnipIQ-Setup.exe`** and run it.
+3. Choose whether you want a desktop shortcut and automatic start.
+
+No Python or other software is needed. Administrator rights are not required.
+
+> **Windows SmartScreen:** the app is not digitally signed, so Windows may show *"Windows protected your PC"*. Click **More info → Run anyway**.
+
+---
+
+## ⌨️ Keyboard shortcuts
+
+### Anywhere
+| Keys | Action |
+|---|---|
+| `Win + Shift + S` or `PrtSc` | Start a snip (changeable in **Shortcut Settings**) |
+
+### Capture screen
+| Keys | Action |
+|---|---|
+| `C` | Color picker |
+| `T` | Text extractor |
+| `Esc` or right-click | Cancel |
+
+### Editor
+| Keys | Action |
+|---|---|
+| `P` `H` `L` `A` `B` `T` | Pen, Highlighter, Line, Arrow, Box, Text |
+| `V` | Move tool |
+| `Ctrl + Z` / `Ctrl + Y` | Undo / Redo |
+| `Ctrl + C` | Copy the edited image |
+| `Ctrl + S` | Save |
+| `Ctrl + N` | New snip |
+
+---
+
+## 🛠 Run from source
+
+**Requirements:** Windows 10 or 11 (64-bit) and [Python 3.13](https://www.python.org/downloads/).
+
+```bat
+git clone https://github.com/jahidhasanemon2211/SnipIQ.git
+cd SnipIQ
+py -3.13 -m venv venv
+venv\Scripts\python.exe -m pip install --upgrade pip
+venv\Scripts\python.exe -m pip install -r requirements.txt
+venv\Scripts\python.exe main.py
+```
+
+To check that text extraction works on your PC:
+
+```bat
+venv\Scripts\python.exe test_ocr.py
+```
+
+---
+
+## 📦 Build the .exe and installer
+
+**Single `.exe`:**
+
+```bat
+.\build.bat
+```
 
 The app is created at `dist\SnipIQ.exe`.
 
-## Requirements
-Windows 10/11 (64-bit) and Python 3.13.
+**Installer (`SnipIQ-Setup.exe`):**
 
-Handcrafted with ❤️ by Md Jahid Hasan Emon
+Publishing a [GitHub Release](../../releases/new) with a tag such as `v1.0.1` starts a workflow that builds the app and attaches `SnipIQ-Setup.exe` to the release automatically. To build it by hand, install [Inno Setup](https://jrsoftware.org/isinfo.php), run `build.bat`, then compile `installer.iss`.
+
+---
+
+## 🗂 Project structure
+
+| File | Purpose |
+|---|---|
+| `main.py` | Starts the app, tray icon, notifications and single-instance logic |
+| `capture.py` | Frozen screen overlay, floating bar and the four snip modes |
+| `editor.py` | Dark editor with drawing, text, move and undo / redo |
+| `hotkeys.py` | Global shortcuts using a low-level keyboard hook |
+| `ocr.py` | Offline text extraction using Windows OCR |
+| `settings.py` | Saved settings, start with Windows and the Shortcut Settings window |
+| `icons.py` | Toolbar icons (drawn by code) and the app logo |
+| `installer.iss` | Inno Setup script for the installer |
+| `.github/workflows/release.yml` | Builds the installer when a release is published |
+
+---
+
+## 🔒 Privacy and security
+
+- Works **fully offline**. There is no upload, analytics or network code.
+- Screenshots go to the **clipboard**. A file is only created when you press **Save**.
+- The keyboard hook only recognizes your chosen shortcuts. Typed keys are **never stored or sent anywhere**.
+- Settings are stored in `%APPDATA%\SnipIQ\settings.json`.
+- Some antivirus tools may flag an unsigned app that watches for shortcuts. The full source code is in this repository so you can review it.
+
+---
+
+## ❓ Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `PrtSc` opens Windows' own snipping tool | **Settings → Accessibility → Keyboard**, then turn off the Print screen option |
+| Text extractor says *No text found* | Select a larger area with some space around the text, and make sure the language is installed in **Settings → Time & language → Language & region** |
+| Text in another language is not read | Windows OCR only reads installed language packs (Bangla is not supported) |
+| Shortcuts do nothing in some windows | Windows blocks them while an app running as administrator is in front |
+| `pip install` fails inside OneDrive | Pause OneDrive sync, or move the project to a folder outside OneDrive |
+
+---
+
+## 🧰 Built with
+
+[Python](https://www.python.org/) · [PyQt6](https://pypi.org/project/PyQt6/) · [PyWinRT](https://github.com/pywinrt/pywinrt) (Windows OCR) · [PyInstaller](https://pyinstaller.org/) · [Inno Setup](https://jrsoftware.org/isinfo.php)
+
+---
+
+<div align="center">
+
+Handcrafted with ❤️ by **Md Jahid Hasan Emon**
+
+</div>
