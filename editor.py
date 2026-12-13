@@ -147,6 +147,8 @@ class Canvas(QWidget):
         self.width_setting = 4
         self.dirty = False
         self.text_box = None
+        self.preview = None  # a sharp, shrunk copy for showing big screenshots
+        self.preview_size = None
         self.text_anchor = None
         self.text_color = self.color
         self.text_size = 24
@@ -231,7 +233,18 @@ class Canvas(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         area, zoom = self.view()
-        p.drawImage(area, self.image, QRectF(self.image.rect()))
+        ratio = self.devicePixelRatioF()
+        wanted = QSize(round(area.width() * ratio), round(area.height() * ratio))
+        if wanted.width() < self.image.width():
+            # Shrinking in one step looks jagged, so make a smooth copy once and reuse it.
+            if self.preview_size != wanted:
+                self.preview = self.image.scaled(
+                    wanted, Qt.AspectRatioMode.IgnoreAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation)
+                self.preview_size = wanted
+            p.drawImage(area, self.preview, QRectF(self.preview.rect()))
+        else:
+            p.drawImage(area, self.image, QRectF(self.image.rect()))
         p.translate(area.topLeft())
         p.scale(zoom, zoom)
         p.setClipRect(QRectF(self.image.rect()))
@@ -502,7 +515,8 @@ class Editor(QMainWindow):
             return False
         if not path.lower().endswith((".png", ".jpg", ".jpeg")):
             path += ".jpg" if "jpg" in chosen else ".png"
-        if not self.canvas.result().save(path):
+        quality = 100 if path.lower().endswith((".jpg", ".jpeg")) else -1  # best JPEG quality
+        if not self.canvas.result().save(path, None, quality):
             QMessageBox.warning(self, "Save failed", "Could not save the file there.")
             return False
         self.canvas.dirty = False
