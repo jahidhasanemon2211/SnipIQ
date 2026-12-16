@@ -91,6 +91,22 @@ def draw(name, p, color):
         p.drawLine(QPointF(26, 6), QPointF(25, 17))
     elif name == "box":
         p.drawRect(QRectF(5, 8, 22, 17))
+    elif name == "select":
+        p.drawPolygon(QPolygonF([QPointF(9, 5), QPointF(9, 25), QPointF(14, 20),
+                                 QPointF(18, 28), QPointF(21, 26.5), QPointF(17, 19),
+                                 QPointF(24, 19)]))
+    elif name == "blur":
+        p.drawEllipse(QRectF(5, 5, 22, 22))
+        p.drawEllipse(QRectF(10, 10, 12, 12))
+        p.drawEllipse(QRectF(14.5, 14.5, 3, 3))
+    elif name == "pixel":
+        p.drawRect(QRectF(5, 5, 22, 22))
+        for pos in (12.3, 19.7):
+            p.drawLine(QPointF(pos, 5), QPointF(pos, 27))
+            p.drawLine(QPointF(5, pos), QPointF(27, pos))
+        p.setBrush(QColor(color))
+        for x, y in ((5, 5), (19.7, 12.3), (12.3, 19.7)):
+            p.drawRect(QRectF(x, y, 7.3, 7.3))
     elif name == "move":
         p.drawLine(QPointF(16, 4), QPointF(16, 28))
         p.drawLine(QPointF(4, 16), QPointF(28, 16))

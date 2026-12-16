@@ -30,13 +30,17 @@ Snip, mark up, extract text and pick colors, all from the system tray and fully 
 ### Tools on the capture bar
 - **Color picker:** click any pixel on screen to copy its HEX code, with a zoom loupe
 - **Text extractor (OCR):** drag over any text to copy it. Reads **Bangla, Hindi, Arabic, Chinese, Japanese and 100+ other languages** offline using Tesseract, with the OCR built into Windows as a fallback
-- **Editor on/off:** choose whether a snip opens the editor or is only copied
+- **Live editing on/off:** choose whether you mark up right on the screen after a snip, or only copy it
 
-### Dark editor
+### Live editor (right on the screen, no extra window)
+- After you pick an area, the **tools appear next to it** and you keep working on the same screen
+- **Resize live:** drag the handles to make the area smaller or bigger, or drag inside it (Select tool) to move it. Marks you already drew stay in place
 - **Pen**, **Highlighter**, **Line**, **Arrow**, **Box** and **Text**
+- **Blur** and **Pixelate** to hide passwords, numbers, faces and other sensitive details
 - **Move tool:** drag any mark or text to a new place
-- Color presets, any custom color, and adjustable thickness
-- **Undo / Redo** (including moves), **Copy** and **Save** (PNG or JPEG)
+- Color presets and an adjustable size / strength
+- **Undo / Redo** (including moves), **Save** (PNG or JPEG at best quality) and **Copy**
+- The **clipboard always holds your latest edit**, so you can simply paste
 
 ### Everything else
 - Runs quietly in the **system tray** (New Snip, Shortcut Settings, Exit)
@@ -72,9 +76,19 @@ No Python or other software is needed. Administrator rights are not required.
 | `T` | Text extractor |
 | `Esc` or right-click | Cancel |
 
-### Editor
+### After you pick an area (live editor)
 | Keys | Action |
 |---|---|
+| `S` | Select / adjust the area |
+| `P` `H` `L` `A` `B` `T` | Pen, Highlighter, Line, Arrow, Box, Text |
+| `U` / `X` | Blur / Pixelate |
+| `V` | Move tool |
+| `Ctrl + Z` / `Ctrl + Y` | Undo / Redo |
+| `Enter` or `Ctrl + C` | Copy and close |
+| `Ctrl + S` | Save |
+| `Esc` | Close (your latest edit is already on the clipboard) |
+
+---|---|
 | `P` `H` `L` `A` `B` `T` | Pen, Highlighter, Line, Arrow, Box, Text |
 | `V` | Move tool |
 | `Ctrl + Z` / `Ctrl + Y` | Undo / Redo |
@@ -142,8 +156,8 @@ Publishing a [GitHub Release](../../releases/new) with a tag such as `v1.0.1` st
 | File | Purpose |
 |---|---|
 | `main.py` | Starts the app, tray icon, notifications and single-instance logic |
-| `capture.py` | Frozen screen overlay, floating bar and the four snip modes |
-| `editor.py` | Dark editor with drawing, text, move and undo / redo |
+| `capture.py` | Frozen screen, floating bar, the four snip modes and the live editor |
+| `annotate.py` | The marks (pen, text, blur and more), moving them and undo / redo |
 | `hotkeys.py` | Global shortcuts using a low-level keyboard hook |
 | `ocr.py` | Offline text extraction (Tesseract with Windows OCR as a fallback) |
 | `install_ocr.bat` | One-time setup of Tesseract and language packs |
@@ -158,6 +172,7 @@ Publishing a [GitHub Release](../../releases/new) with a tag such as `v1.0.1` st
 
 - The app works **fully offline**. It has no upload, analytics or network code. Only the optional `install_ocr.bat` uses the internet, once, to download language packs.
 - Screenshots go to the **clipboard**. A file is only created when you press **Save**.
+- **Blur** and **Pixelate** are applied to the saved and copied image itself, so hidden details cannot be recovered.
 - The keyboard hook only recognizes your chosen shortcuts. Typed keys are **never stored or sent anywhere**.
 - Settings are stored in `%APPDATA%\SnipIQ\settings.json`.
 - Some antivirus tools may flag an unsigned app that watches for shortcuts. The full source code is in this repository so you can review it.

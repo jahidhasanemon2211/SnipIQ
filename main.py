@@ -8,7 +8,6 @@ from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon
 
 from capture import CaptureSession
-from editor import Editor
 from hotkeys import KeyboardHook
 from icons import app_icon
 import ocr
@@ -72,7 +71,6 @@ class SnipApp:
         self.settings = load_settings()
         self.session = None
         self.dialog = None
-        self.editors = []
         self.pending = False
         self.toast = Toast()
 
@@ -124,14 +122,6 @@ class SnipApp:
         self.toast.hide()
         QTimer.singleShot(delay, self.start_capture)
 
-    def new_from_editor(self):
-        if self.session or self.pending:
-            return
-        editor = self.app.activeWindow()
-        if isinstance(editor, Editor):
-            editor.showMinimized()
-        self.new_snip(350)
-
     def start_capture(self):
         self.pending = False
         label = next((s for s in self.settings["shortcuts"] if s), "")
@@ -139,6 +129,7 @@ class SnipApp:
         self.session.image_captured.connect(self.on_image)
         self.session.text_area_captured.connect(self.on_text_area)
         self.session.color_captured.connect(self.on_color)
+        self.session.notice.connect(self.toast.show_message)
         self.session.ended.connect(self.on_ended)
         try:
             self.session.start()
@@ -160,23 +151,7 @@ class SnipApp:
 
     def on_image(self, image):
         self.app.clipboard().setImage(image)  # copy immediately
-        if not self.session.open_editor:
-            self.toast.show_message("Screenshot copied to clipboard.")
-            return
-        editor = Editor(image)
-        editor.new_requested.connect(self.new_from_editor)
-        editor.closed.connect(self.on_editor_closed)
-        self.editors.append(editor)
-        editor.show()
-        editor.raise_()
-        editor.activateWindow()
-
-    def on_editor_closed(self, editor):
-        def forget():  # after the window has finished closing
-            if editor in self.editors:
-                self.editors.remove(editor)
-
-        QTimer.singleShot(0, forget)
+        self.toast.show_message("Screenshot copied to clipboard.")
 
     def on_color(self, code):
         self.app.clipboard().setText(code)
@@ -211,9 +186,6 @@ class SnipApp:
         self.apply_shortcuts()
 
     def quit(self):
-        for editor in list(self.editors):
-            if not editor.close():  # user pressed Cancel
-                return
         self.hook.stop()
         self.tray.hide()
         self.app.quit()
