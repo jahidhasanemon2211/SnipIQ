@@ -25,6 +25,19 @@ jobs:
       - name: Build SnipIQ.exe
         run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name SnipIQ --icon app.ico --add-data "logo.png;." --collect-all winrt main.py
 
+      - name: Add Tesseract OCR with many languages (optional)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          choco install tesseract -y --no-progress
+          $source = "C:\Program Files\Tesseract-OCR"
+          New-Item -ItemType Directory -Force tesseract\tessdata | Out-Null
+          Copy-Item "$source\*.exe", "$source\*.dll" tesseract
+          $languages = "eng ben hin ara urd chi_sim chi_tra jpn kor rus fra deu spa por ita tur tam tel mar nep tha vie ind ukr ell heb fas asm pan guj kan mal sin mya khm" -split " "
+          foreach ($code in $languages) {
+            Invoke-WebRequest "https://github.com/tesseract-ocr/tessdata_fast/raw/main/$code.traineddata" -OutFile "tesseract\tessdata\$code.traineddata"
+          }
+
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
 

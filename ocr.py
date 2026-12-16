@@ -1,9 +1,119 @@
-"""Offline text recognition using the OCR engine that is built into Windows."""
+"""Text extraction.
+
+Tesseract (reads 100+ languages, including Bangla) is used first when it is installed.
+If it finds nothing, the OCR engine built into Windows is tried.
+"""
 import asyncio
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
 import threading
 
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QImage, QPainter
+
+USER_TESSDATA = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")),
+                             "SnipIQ", "tessdata")
+DEFAULT_LANGUAGES = ["ben", "eng"]
+LANGUAGE_NAMES = {
+    "eng": "English", "ben": "Bangla", "hin": "Hindi", "ara": "Arabic", "urd": "Urdu",
+    "chi_sim": "Chinese (Simplified)", "chi_tra": "Chinese (Traditional)",
+    "jpn": "Japanese", "kor": "Korean", "rus": "Russian", "fra": "French", "deu": "German",
+    "spa": "Spanish", "por": "Portuguese", "ita": "Italian", "tur": "Turkish",
+    "tam": "Tamil", "tel": "Telugu", "mar": "Marathi", "nep": "Nepali", "tha": "Thai",
+    "vie": "Vietnamese", "ind": "Indonesian", "ukr": "Ukrainian", "ell": "Greek",
+    "heb": "Hebrew", "fas": "Persian", "asm": "Assamese", "pan": "Punjabi",
+    "guj": "Gujarati", "kan": "Kannada", "mal": "Malayalam", "sin": "Sinhala",
+    "mya": "Burmese", "khm": "Khmer",
+}
+_copied = False
+
+
+def language_name(code):
+    return LANGUAGE_NAMES.get(code, code)
+
+
+def find_tesseract():
+    """Looks next to the app, on the PATH and in Program Files."""
+    here = os.path.dirname(sys.executable if getattr(sys, "frozen", False)
+                           else os.path.abspath(__file__))
+    candidates = [os.path.join(here, "tesseract", "tesseract.exe")]
+    on_path = shutil.which("tesseract")
+    if on_path:
+        candidates.append(on_path)
+    for variable in ("ProgramFiles", "ProgramFiles(x86)"):
+        base = os.environ.get(variable)
+        if base:
+            candidates.append(os.path.join(base, "Tesseract-OCR", "tesseract.exe"))
+    return next((path for path in candidates if os.path.isfile(path)), None)
+
+
+def installed_languages():
+    """Language codes that have a data file in the SnipIQ language folder."""
+    global _copied
+    exe = find_tesseract()
+    if exe and not _copied:  # take over the languages that came with Tesseract itself
+        _copied = True
+        bundled = os.path.join(os.path.dirname(exe), "tessdata")
+        try:
+            os.makedirs(USER_TESSDATA, exist_ok=True)
+            if os.path.isdir(bundled):
+                for name in os.listdir(bundled):
+                    target = os.path.join(USER_TESSDATA, name)
+                    if name.endswith(".traineddata") and not os.path.exists(target):
+                        shutil.copyfile(os.path.join(bundled, name), target)
+        except OSError:
+            pass
+    try:
+        names = os.listdir(USER_TESSDATA)
+    except OSError:
+        return []
+    codes = [n[:-len(".traineddata")] for n in names if n.endswith(".traineddata")]
+    return sorted(c for c in codes if c not in ("osd", "equ"))
+
+
+def tesseract_ready():
+    return bool(find_tesseract() and installed_languages())
+
+
+def _is_dark(image):
+    pixel = image.scaled(1, 1, Qt.AspectRatioMode.IgnoreAspectRatio,
+                         Qt.TransformationMode.SmoothTransformation).pixelColor(0, 0)
+    return 0.299 * pixel.red() + 0.587 * pixel.green() + 0.114 * pixel.blue() < 128
+
+
+def _tesseract_text(image, languages):
+    exe = find_tesseract()
+    installed = set(installed_languages())
+    chosen = [code for code in languages if code in installed]
+    if not exe or not chosen:
+        return ""
+    dark = _is_dark(image)
+    for invert in (dark, not dark):  # Tesseract likes dark text on a light background
+        ready = _prepare(image, 6000, invert=invert).convertToFormat(
+            QImage.Format.Format_Grayscale8)
+        handle, path = tempfile.mkstemp(suffix=".png")
+        os.close(handle)
+        try:
+            ready.save(path, "PNG")
+            done = subprocess.run(
+                [exe, path, "stdout", "--tessdata-dir", USER_TESSDATA,
+                 "-l", "+".join(chosen), "--psm", "6"],
+                stdin=subprocess.DEVNULL, capture_output=True, timeout=90,
+                env=dict(os.environ, OMP_THREAD_LIMIT="1"),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        finally:
+            try:
+                os.remove(path)  # the temporary picture is deleted straight away
+            except OSError:
+                pass
+        text = done.stdout.decode("utf-8", "replace")
+        text = "\n".join(line.rstrip() for line in text.splitlines() if line.strip())
+        if any(char.isalnum() for char in text):
+            return text
+    return ""
 
 
 def _prepare(image, max_side, invert=False):
@@ -27,8 +137,8 @@ def _prepare(image, max_side, invert=False):
     return padded.convertToFormat(QImage.Format.Format_ARGB32)
 
 
-def recognize(image):
-    """Returns the text found in a QImage (tries several ways before giving up)."""
+def _windows_text(image):
+    """Text found by the OCR engine built into Windows (tries several ways)."""
     import winrt.windows.foundation  # noqa: F401  (needed by the engine)
     import winrt.windows.foundation.collections  # noqa: F401
     from winrt.windows.globalization import Language
@@ -88,16 +198,32 @@ def recognize(image):
     return asyncio.run(run())
 
 
+def recognize(image, languages=None):
+    """Returns the text found in a QImage."""
+    try:
+        text = _tesseract_text(image, languages or DEFAULT_LANGUAGES)
+    except Exception:
+        text = ""
+    if text:
+        return text
+    try:
+        return _windows_text(image)
+    except Exception:
+        if tesseract_ready():
+            return ""  # Tesseract worked but found nothing
+        raise
+
+
 class OcrWorker(QObject):
     """Runs recognition in the background so the app does not freeze."""
     finished = pyqtSignal(str, str)  # (text, error message)
 
-    def start(self, image):
+    def start(self, image, languages=None):
         copy = image.copy()
 
         def work():
             try:
-                self.finished.emit(recognize(copy), "")
+                self.finished.emit(recognize(copy, languages), "")
             except Exception as error:
                 self.finished.emit("", str(error))
 

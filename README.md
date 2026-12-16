@@ -29,7 +29,7 @@ Snip, mark up, extract text and pick colors, all from the system tray and fully 
 
 ### Tools on the capture bar
 - **Color picker:** click any pixel on screen to copy its HEX code, with a zoom loupe
-- **Text extractor (OCR):** drag over any text to copy it, using the offline OCR engine built into Windows
+- **Text extractor (OCR):** drag over any text to copy it. Reads **Bangla, Hindi, Arabic, Chinese, Japanese and 100+ other languages** offline using Tesseract, with the OCR built into Windows as a fallback
 - **Editor on/off:** choose whether a snip opens the editor or is only copied
 
 ### Dark editor
@@ -84,6 +84,22 @@ No Python or other software is needed. Administrator rights are not required.
 
 ---
 
+## 🌍 Text in other languages (Bangla, Hindi, Arabic, Chinese and more)
+
+The Windows OCR engine only reads a few languages. To read any language, run **`install_ocr.bat`** once (double-click it, or run it in a terminal). It installs the free [Tesseract](https://github.com/UB-Mannheim/tesseract) engine and downloads about 35 language packs.
+
+```bat
+install_ocr.bat
+```
+
+Only some languages? Add their [Tesseract codes](https://github.com/tesseract-ocr/tessdata_fast), for example `install_ocr.bat eng ben hin`.
+
+Then restart SnipIQ, open **Shortcut Settings** from the tray menu and tick the languages you read (for example **Bangla** and **English**). Ticking fewer languages is faster and more accurate. The installer version of SnipIQ already includes Tesseract and the common languages.
+
+To add a language later, put its `.traineddata` file in `%APPDATA%\SnipIQ\tessdata`.
+
+---
+
 ## 🛠 Run from source
 
 **Requirements:** Windows 10 or 11 (64-bit) and [Python 3.13](https://www.python.org/downloads/).
@@ -129,7 +145,8 @@ Publishing a [GitHub Release](../../releases/new) with a tag such as `v1.0.1` st
 | `capture.py` | Frozen screen overlay, floating bar and the four snip modes |
 | `editor.py` | Dark editor with drawing, text, move and undo / redo |
 | `hotkeys.py` | Global shortcuts using a low-level keyboard hook |
-| `ocr.py` | Offline text extraction using Windows OCR |
+| `ocr.py` | Offline text extraction (Tesseract with Windows OCR as a fallback) |
+| `install_ocr.bat` | One-time setup of Tesseract and language packs |
 | `settings.py` | Saved settings, start with Windows and the Shortcut Settings window |
 | `icons.py` | Toolbar icons (drawn by code) and the app logo |
 | `installer.iss` | Inno Setup script for the installer |
@@ -139,7 +156,7 @@ Publishing a [GitHub Release](../../releases/new) with a tag such as `v1.0.1` st
 
 ## 🔒 Privacy and security
 
-- Works **fully offline**. There is no upload, analytics or network code.
+- The app works **fully offline**. It has no upload, analytics or network code. Only the optional `install_ocr.bat` uses the internet, once, to download language packs.
 - Screenshots go to the **clipboard**. A file is only created when you press **Save**.
 - The keyboard hook only recognizes your chosen shortcuts. Typed keys are **never stored or sent anywhere**.
 - Settings are stored in `%APPDATA%\SnipIQ\settings.json`.
@@ -152,8 +169,8 @@ Publishing a [GitHub Release](../../releases/new) with a tag such as `v1.0.1` st
 | Problem | Fix |
 |---|---|
 | `PrtSc` opens Windows' own snipping tool | **Settings → Accessibility → Keyboard**, then turn off the Print screen option |
-| Text extractor says *No text found* | Select a larger area with some space around the text, and make sure the language is installed in **Settings → Time & language → Language & region** |
-| Text in another language is not read | Windows OCR only reads installed language packs (Bangla is not supported) |
+| Text extractor says *No text found* | Select a larger area with some space around the text. For Bangla or other languages, run `install_ocr.bat` and tick the language in **Shortcut Settings** |
+| Text is read in the wrong script | Untick languages you do not need in **Shortcut Settings** |
 | Shortcuts do nothing in some windows | Windows blocks them while an app running as administrator is in front |
 | `pip install` fails inside OneDrive | Pause OneDrive sync, or move the project to a folder outside OneDrive |
 

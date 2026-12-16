@@ -3,9 +3,11 @@ import json
 import os
 import sys
 
-from PyQt6.QtCore import QTimer
-from PyQt6.QtWidgets import (QCheckBox, QDialog, QGridLayout, QHBoxLayout,
-                             QLabel, QPushButton, QVBoxLayout)
+from PyQt6.QtCore import QTimer, Qt
+from PyQt6.QtWidgets import (QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLabel,
+                             QListWidget, QListWidgetItem, QPushButton, QVBoxLayout)
+
+from ocr import DEFAULT_LANGUAGES, installed_languages, language_name
 
 APP_NAME = "SnipIQ"
 OLD_NAME = "SnipTool"  # the first version of this app
@@ -18,7 +20,8 @@ OLD_SETTINGS_FILE = os.path.join(os.path.dirname(SETTINGS_DIR), OLD_NAME, "setti
 
 
 def load_settings():
-    data = {"shortcuts": list(DEFAULT_SHORTCUTS), "open_editor": True}
+    data = {"shortcuts": list(DEFAULT_SHORTCUTS), "open_editor": True,
+            "ocr_languages": list(DEFAULT_LANGUAGES)}
     # Keep the settings made in the first version.
     path = SETTINGS_FILE if os.path.exists(SETTINGS_FILE) else OLD_SETTINGS_FILE
     try:
@@ -28,6 +31,9 @@ def load_settings():
         if isinstance(shortcuts, list) and len(shortcuts) == 2:
             data["shortcuts"] = [str(s) for s in shortcuts]
         data["open_editor"] = bool(saved.get("open_editor", True))
+        languages = saved.get("ocr_languages")
+        if isinstance(languages, list):
+            data["ocr_languages"] = [str(code) for code in languages]
     except (OSError, ValueError, AttributeError):
         pass  # First run, or a damaged file: use the defaults.
     return data
@@ -130,6 +136,31 @@ class SettingsDialog(QDialog):
         self.message.setWordWrap(True)
         layout.addWidget(self.message)
 
+        layout.addWidget(QLabel("<b>Text extractor languages</b>"))
+        languages = installed_languages()
+        if languages:
+            hint = QLabel("Tick the languages you read. Fewer ticks means faster and "
+                          "more accurate results.")
+            hint.setWordWrap(True)
+            layout.addWidget(hint)
+            self.language_list = QListWidget()
+            self.language_list.setMaximumHeight(130)
+            chosen = set(settings.get("ocr_languages", DEFAULT_LANGUAGES))
+            for code in languages:
+                item = QListWidgetItem(f"{language_name(code)}  ({code})")
+                item.setData(Qt.ItemDataRole.UserRole, code)
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(Qt.CheckState.Checked if code in chosen
+                                   else Qt.CheckState.Unchecked)
+                self.language_list.addItem(item)
+            layout.addWidget(self.language_list)
+        else:
+            self.language_list = None
+            note = QLabel("No extra languages installed. Run <b>install_ocr.bat</b> once "
+                          "to read Bangla, Hindi, Arabic, Chinese and more.")
+            note.setWordWrap(True)
+            layout.addWidget(note)
+
         self.startup = QCheckBox("Start automatically when I sign in to Windows")
         self.startup.setChecked(is_startup_enabled())
         layout.addWidget(self.startup)
@@ -201,6 +232,11 @@ class SettingsDialog(QDialog):
 
     def save(self):
         self.settings["shortcuts"] = list(self.values)
+        if self.language_list is not None:
+            self.settings["ocr_languages"] = [
+                self.language_list.item(i).data(Qt.ItemDataRole.UserRole)
+                for i in range(self.language_list.count())
+                if self.language_list.item(i).checkState() == Qt.CheckState.Checked]
         save_settings(self.settings)
         set_startup(self.startup.isChecked())
         self.accept()

@@ -29,6 +29,11 @@ Name: "startup"; Description: "Start SnipIQ automatically when I sign in to Wind
 [Files]
 Source: "dist\SnipIQ.exe"; DestDir: "{app}"; Flags: ignoreversion
 
+#if DirExists("tesseract")
+[Files]
+Source: "tesseract\*"; DestDir: "{app}\tesseract"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
+
 [Icons]
 Name: "{autoprograms}\SnipIQ"; Filename: "{app}\SnipIQ.exe"
 Name: "{autodesktop}\SnipIQ"; Filename: "{app}\SnipIQ.exe"; Tasks: desktopicon

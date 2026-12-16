@@ -11,6 +11,7 @@ from capture import CaptureSession
 from editor import Editor
 from hotkeys import KeyboardHook
 from icons import app_icon
+import ocr
 from ocr import OcrWorker
 from settings import SettingsDialog, load_settings, move_old_startup, save_settings
 
@@ -183,13 +184,15 @@ class SnipApp:
 
     def on_text_area(self, image):
         self.toast.show_message("Reading text...", 20000)
-        self.ocr.start(image)
+        self.ocr.start(image, self.settings.get("ocr_languages"))
 
     def on_text(self, text, error):
         if error:
             self.toast.show_message("Text extraction failed: " + error, 10000)
         elif not text:
-            self.toast.show_message("No text found. Try selecting a larger or clearer area.")
+            hint = ("" if ocr.tesseract_ready() else
+                    "\nFor Bangla and other languages, run install_ocr.bat once.")
+            self.toast.show_message("No text found. Try a larger or clearer area." + hint, 5000)
         else:
             self.app.clipboard().setText(text)
             preview = text if len(text) <= 80 else text[:80] + "..."
