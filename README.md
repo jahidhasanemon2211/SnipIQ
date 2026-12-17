@@ -4,17 +4,29 @@
 
 # SnipIQ
 
-**A fast, lightweight screenshot and annotation tool for Windows.**
-Snip, mark up, extract text and pick colors, all from the system tray and fully offline.
+**A fast, lightweight screenshot tool for Windows with a live editor right on the screen.**
+Snip, mark up, hide sensitive details, extract text in many languages and pick colors, all from the system tray and fully offline.
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4)
 ![Python](https://img.shields.io/badge/python-3.13-3776ab)
 ![GUI](https://img.shields.io/badge/GUI-PyQt6-41cd52)
 ![Offline](https://img.shields.io/badge/works-100%25%20offline-4cc2ff)
+![Version](https://img.shields.io/badge/version-2.0-8e44ad)
 
-[Download](#-download) · [Features](#-features) · [Shortcuts](#-keyboard-shortcuts) · [Run from source](#-run-from-source) · [Build](#-build-the-exe-and-installer)
+[How it works](#-how-it-works) · [Features](#-features) · [Download](#-download) · [Shortcuts](#-keyboard-shortcuts) · [Run from source](#-run-from-source) · [Build](#-build-the-exe-and-installer)
 
 </div>
+
+---
+
+## 🚀 How it works
+
+1. Press **`Win + Shift + S`** or **`PrtSc`**. The screen freezes and a small dark bar appears at the top.
+2. Drag over the area you want. It is **copied to the clipboard immediately**.
+3. The **editing tools appear next to your selection**. Draw, add text, blur secrets, or resize the area with its handles, all on the same screen.
+4. Press **Copy** (or `Enter`) when you are done, **Save** to keep a file, or `Esc` to close. The clipboard always holds your latest edit.
+
+No extra editor window, no extra steps.
 
 ---
 
@@ -25,27 +37,26 @@ Snip, mark up, extract text and pick colors, all from the system tray and fully 
 - **Four snip modes:** Rectangle, Window, Full screen and Freeform
 - **Floating dark capture bar** inspired by the Windows 11 Snipping Tool
 - **Multi-monitor support:** the screen under your cursor gets the bar
-- **Auto-copy:** every snip goes to the clipboard the moment you take it
+- **Auto-copy:** every snip goes to the clipboard the moment you choose the area
 
 ### Tools on the capture bar
 - **Color picker:** click any pixel on screen to copy its HEX code, with a zoom loupe
 - **Text extractor (OCR):** drag over any text to copy it. Reads **Bangla, Hindi, Arabic, Chinese, Japanese and 100+ other languages** offline using Tesseract, with the OCR built into Windows as a fallback
 
-### Live editor (right on the screen, no extra window)
-- After you pick an area it is **copied at once**, and the **tools appear next to it** so you keep working on the same screen
+### Live editor (right on the screen)
 - **Resize live:** drag the handles to make the area smaller or bigger, or drag inside it (Select tool) to move it. Marks you already drew stay in place
 - **Pen**, **Highlighter**, **Line**, **Arrow**, **Box** and **Text**
 - **Blur** and **Pixelate** to hide passwords, numbers, faces and other sensitive details
 - **Move tool:** drag any mark or text to a new place
 - Color presets and an adjustable size / strength
 - **Undo / Redo** (including moves), **Save** (PNG or JPEG at best quality) and **Copy**
-- The **clipboard always holds your latest edit**, so you can simply paste
+- Screenshots keep the **full resolution** of your screen
 
 ### Everything else
 - Runs quietly in the **system tray** (New Snip, Shortcut Settings, Exit)
 - Optional **start with Windows**
 - Single instance: launching it again simply starts a new snip
-- No account, no telemetry, no network code
+- No account, no telemetry, no network code in the app
 
 ---
 
@@ -55,9 +66,11 @@ Snip, mark up, extract text and pick colors, all from the system tray and fully 
 2. Download **`SnipIQ-Setup.exe`** and run it.
 3. Choose whether you want a desktop shortcut and automatic start.
 
-No Python or other software is needed. Administrator rights are not required.
+No Python is needed. Administrator rights are not required.
 
 > **Windows SmartScreen:** the app is not digitally signed, so Windows may show *"Windows protected your PC"*. Click **More info → Run anyway**.
+
+If no release is published yet, build it yourself with the steps below.
 
 ---
 
@@ -68,7 +81,7 @@ No Python or other software is needed. Administrator rights are not required.
 |---|---|
 | `Win + Shift + S` or `PrtSc` | Start a snip (changeable in **Shortcut Settings**) |
 
-### Capture screen
+### On the capture screen
 | Keys | Action |
 |---|---|
 | `C` | Color picker |
@@ -87,14 +100,6 @@ No Python or other software is needed. Administrator rights are not required.
 | `Ctrl + S` | Save |
 | `Esc` | Close (your latest edit is already on the clipboard) |
 
----|---|
-| `P` `H` `L` `A` `B` `T` | Pen, Highlighter, Line, Arrow, Box, Text |
-| `V` | Move tool |
-| `Ctrl + Z` / `Ctrl + Y` | Undo / Redo |
-| `Ctrl + C` | Copy the edited image |
-| `Ctrl + S` | Save |
-| `Ctrl + N` | New snip |
-
 ---
 
 ## 🌍 Text in other languages (Bangla, Hindi, Arabic, Chinese and more)
@@ -107,7 +112,7 @@ install_ocr.bat
 
 Only some languages? Add their [Tesseract codes](https://github.com/tesseract-ocr/tessdata_fast), for example `install_ocr.bat eng ben hin`.
 
-Then restart SnipIQ, open **Shortcut Settings** from the tray menu and tick the languages you read (for example **Bangla** and **English**). Ticking fewer languages is faster and more accurate. The installer version of SnipIQ already includes Tesseract and the common languages.
+Then restart SnipIQ, open **Shortcut Settings** from the tray menu and tick the languages you read (for example **Bangla** and **English**). Ticking fewer languages is faster and more accurate.
 
 To add a language later, put its `.traineddata` file in `%APPDATA%\SnipIQ\tessdata`.
 
@@ -126,6 +131,8 @@ venv\Scripts\python.exe -m pip install -r requirements.txt
 venv\Scripts\python.exe main.py
 ```
 
+When it starts, a small message in the corner shows the running version.
+
 To check that text extraction works on your PC:
 
 ```bat
@@ -142,11 +149,11 @@ venv\Scripts\python.exe test_ocr.py
 .\build.bat
 ```
 
-The app is created at `dist\SnipIQ.exe`.
+The app is created at `dist\SnipIQ.exe`. Close the running app first (tray icon → Exit), otherwise Windows will not let you replace the file.
 
 **Installer (`SnipIQ-Setup.exe`):**
 
-Publishing a [GitHub Release](../../releases/new) with a tag such as `v1.0.1` starts a workflow that builds the app and attaches `SnipIQ-Setup.exe` to the release automatically. To build it by hand, install [Inno Setup](https://jrsoftware.org/isinfo.php), run `build.bat`, then compile `installer.iss`.
+Publishing a [GitHub Release](../../releases/new) with a tag such as `v2.0.0` starts a workflow that builds the app and attaches `SnipIQ-Setup.exe` to the release automatically. To build it by hand, install [Inno Setup](https://jrsoftware.org/isinfo.php), run `build.bat`, then compile `installer.iss`.
 
 ---
 
@@ -162,6 +169,7 @@ Publishing a [GitHub Release](../../releases/new) with a tag such as `v1.0.1` st
 | `install_ocr.bat` | One-time setup of Tesseract and language packs |
 | `settings.py` | Saved settings, start with Windows and the Shortcut Settings window |
 | `icons.py` | Toolbar icons (drawn by code) and the app logo |
+| `build.bat` | Builds the single `.exe` |
 | `installer.iss` | Inno Setup script for the installer |
 | `.github/workflows/release.yml` | Builds the installer when a release is published |
 
@@ -182,6 +190,7 @@ Publishing a [GitHub Release](../../releases/new) with a tag such as `v1.0.1` st
 
 | Problem | Fix |
 |---|---|
+| An old version keeps running after an update | Quit every SnipIQ from the tray icon (and Task Manager → Details), then start the new one. A second launch only hands over to the copy that is already running |
 | `PrtSc` opens Windows' own snipping tool | **Settings → Accessibility → Keyboard**, then turn off the Print screen option |
 | Text extractor says *No text found* | Select a larger area with some space around the text. For Bangla or other languages, run `install_ocr.bat` and tick the language in **Shortcut Settings** |
 | Text is read in the wrong script | Untick languages you do not need in **Shortcut Settings** |
@@ -192,7 +201,7 @@ Publishing a [GitHub Release](../../releases/new) with a tag such as `v1.0.1` st
 
 ## 🧰 Built with
 
-[Python](https://www.python.org/) · [PyQt6](https://pypi.org/project/PyQt6/) · [PyWinRT](https://github.com/pywinrt/pywinrt) (Windows OCR) · [PyInstaller](https://pyinstaller.org/) · [Inno Setup](https://jrsoftware.org/isinfo.php)
+[Python](https://www.python.org/) · [PyQt6](https://pypi.org/project/PyQt6/) · [Tesseract](https://github.com/tesseract-ocr/tesseract) · [PyWinRT](https://github.com/pywinrt/pywinrt) (Windows OCR) · [PyInstaller](https://pyinstaller.org/) · [Inno Setup](https://jrsoftware.org/isinfo.php)
 
 ---
 
