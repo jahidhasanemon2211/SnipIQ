@@ -30,10 +30,9 @@ Snip, mark up, extract text and pick colors, all from the system tray and fully 
 ### Tools on the capture bar
 - **Color picker:** click any pixel on screen to copy its HEX code, with a zoom loupe
 - **Text extractor (OCR):** drag over any text to copy it. Reads **Bangla, Hindi, Arabic, Chinese, Japanese and 100+ other languages** offline using Tesseract, with the OCR built into Windows as a fallback
-- **Live editing on/off:** choose whether you mark up right on the screen after a snip, or only copy it
 
 ### Live editor (right on the screen, no extra window)
-- After you pick an area, the **tools appear next to it** and you keep working on the same screen
+- After you pick an area it is **copied at once**, and the **tools appear next to it** so you keep working on the same screen
 - **Resize live:** drag the handles to make the area smaller or bigger, or drag inside it (Select tool) to move it. Marks you already drew stay in place
 - **Pen**, **Highlighter**, **Line**, **Arrow**, **Box** and **Text**
 - **Blur** and **Pixelate** to hide passwords, numbers, faces and other sensitive details

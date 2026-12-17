@@ -12,7 +12,7 @@ from hotkeys import KeyboardHook
 from icons import app_icon
 import ocr
 from ocr import OcrWorker
-from settings import SettingsDialog, load_settings, move_old_startup, save_settings
+from settings import SettingsDialog, load_settings, move_old_startup
 
 SERVER_NAME = "SnipIQ-single-instance"
 
@@ -125,7 +125,7 @@ class SnipApp:
     def start_capture(self):
         self.pending = False
         label = next((s for s in self.settings["shortcuts"] if s), "")
-        self.session = CaptureSession(label, self.settings["open_editor"])
+        self.session = CaptureSession(label)
         self.session.image_captured.connect(self.on_image)
         self.session.text_area_captured.connect(self.on_text_area)
         self.session.color_captured.connect(self.on_color)
@@ -142,9 +142,6 @@ class SnipApp:
     def on_ended(self):
         if not self.session:
             return
-        if self.session.open_editor != self.settings["open_editor"]:
-            self.settings["open_editor"] = self.session.open_editor
-            save_settings(self.settings)
         finished, self.session = self.session, None
         # Keep it alive a moment, until Qt has finished closing its windows.
         QTimer.singleShot(500, lambda: finished)

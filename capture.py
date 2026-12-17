@@ -113,16 +113,11 @@ class CaptureBar(QFrame):
         self.snip_button.clicked.connect(lambda: session.set_tool("snip"))
         self.mode_button = self.button("rectangle", "Snipping mode")
         self.mode_button.clicked.connect(self.toggle_menu)
-        self.editor_button = self.button("editor", "Mark up right here after a snip (on / off)",
-                                         checkable=True)
-        self.editor_button.setChecked(session.open_editor)
-        self.editor_button.clicked.connect(session.set_open_editor)
         self.color_button = self.button("dropper", "Color picker (C)", checkable=True)
         self.color_button.clicked.connect(lambda: session.set_tool("color"))
         self.text_button = self.button("text", "Text extractor (T)", checkable=True)
         self.text_button.clicked.connect(lambda: session.set_tool("text"))
-        for widget in (self.snip_button, self.mode_button, self.editor_button,
-                       self.color_button, self.text_button):
+        for widget in (self.snip_button, self.mode_button, self.color_button, self.text_button):
             layout.addWidget(widget)
         layout.addWidget(self.divider())
         close = self.button("close", "Close (Esc)")
@@ -723,10 +718,7 @@ class Overlay(QWidget):
             if shape is None:  # just a click: let the user try again
                 return
             polygon, rect = shape
-            if self.session.open_editor:
-                self.session.begin_edit(self, rect, polygon)
-            else:
-                self.session.finish_image(self.cut_freeform(polygon, rect))
+            self.session.begin_edit(self, rect, polygon)
             return
         rect = self.selection()
         big_enough = rect.width() > 4 and rect.height() > 4
@@ -744,18 +736,6 @@ class Overlay(QWidget):
         if len(self.points) < 3 or rect.width() < 5 or rect.height() < 5:
             return None
         return polygon, rect
-
-    def cut_freeform(self, polygon, rect):
-        result = QImage(rect.size(), QImage.Format.Format_RGB32)
-        result.fill(QColor("white"))  # white outside the shape pastes well everywhere
-        path = QPainterPath()
-        path.addPolygon(polygon.translated(-QPointF(rect.topLeft())))
-        path.closeSubpath()
-        p = QPainter(result)
-        p.setClipPath(path)
-        p.drawImage(QPoint(0, 0), self.image, rect)
-        p.end()
-        return result
 
     def reset(self):
         self.start = None
@@ -811,10 +791,9 @@ class CaptureSession(QObject):
     notice = pyqtSignal(str)
     ended = pyqtSignal()
 
-    def __init__(self, shortcut_label, open_editor):
+    def __init__(self, shortcut_label):
         super().__init__()
         self.shortcut_label = shortcut_label
-        self.open_editor = open_editor
         self.mode = "rectangle"
         self.tool = "snip"
         self.stage = "pick"  # "pick" while choosing an area, "edit" while marking it up
@@ -875,15 +854,9 @@ class CaptureSession(QObject):
         if mode == "fullscreen":
             self.pick(overlay, overlay.image.rect())
 
-    def set_open_editor(self, checked):
-        self.open_editor = checked
-
     def pick(self, overlay, rect):
-        """An area was chosen: mark it up right here, or copy it straight away."""
-        if self.open_editor:
-            self.begin_edit(overlay, rect)
-        else:
-            self.finish_image(overlay.image.copy(rect))
+        """An area was chosen: it is copied at once and can be marked up right here."""
+        self.begin_edit(overlay, rect)
 
     # --- the editing stage ---
     def begin_edit(self, overlay, rect, mask=None):

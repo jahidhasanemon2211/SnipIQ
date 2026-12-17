@@ -20,8 +20,7 @@ OLD_SETTINGS_FILE = os.path.join(os.path.dirname(SETTINGS_DIR), OLD_NAME, "setti
 
 
 def load_settings():
-    data = {"shortcuts": list(DEFAULT_SHORTCUTS), "open_editor": True,
-            "ocr_languages": list(DEFAULT_LANGUAGES)}
+    data = {"shortcuts": list(DEFAULT_SHORTCUTS), "ocr_languages": list(DEFAULT_LANGUAGES)}
     # Keep the settings made in the first version.
     path = SETTINGS_FILE if os.path.exists(SETTINGS_FILE) else OLD_SETTINGS_FILE
     try:
@@ -30,7 +29,6 @@ def load_settings():
         shortcuts = saved.get("shortcuts")
         if isinstance(shortcuts, list) and len(shortcuts) == 2:
             data["shortcuts"] = [str(s) for s in shortcuts]
-        data["open_editor"] = bool(saved.get("open_editor", True))
         languages = saved.get("ocr_languages")
         if isinstance(languages, list):
             data["ocr_languages"] = [str(code) for code in languages]
