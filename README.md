@@ -13,9 +13,29 @@ Snip, mark up, hide sensitive details, extract text in many languages and pick c
 ![Offline](https://img.shields.io/badge/works-100%25%20offline-4cc2ff)
 ![Version](https://img.shields.io/badge/version-2.0-8e44ad)
 
-[How it works](#-how-it-works) · [Features](#-features) · [Download](#-download) · [Shortcuts](#-keyboard-shortcuts) · [Run from source](#-run-from-source) · [Build](#-build-the-exe-and-installer)
+<a href="../../releases/latest"><img src="https://img.shields.io/badge/⬇%20Download%20for%20Windows-SnipIQ--Setup.exe-0078d4?style=for-the-badge" alt="Download SnipIQ"></a>
+
+[Get started](#-get-started-in-1-minute) · [Features](#-features) · [Shortcuts](#-keyboard-shortcuts) · [Other languages](#-text-in-other-languages-bangla-hindi-arabic-chinese-and-more) · [Help](#-troubleshooting) · [For developers](#-for-developers)
 
 </div>
+
+---
+
+## ⚡ Get started in 1 minute
+
+### Option 1: Installer (easiest)
+1. Open the [**Releases**](../../releases/latest) page and download **`SnipIQ-Setup.exe`**.
+2. Run it and click **Next**. No Python and no administrator rights are needed.
+3. Press **`Win + Shift + S`** and start snipping.
+
+> **Windows SmartScreen:** the app is not digitally signed, so Windows may show *"Windows protected your PC"*. Click **More info → Run anyway**.
+
+### Option 2: Run without the installer
+1. Install [Python 3.13](https://www.python.org/downloads/) and tick **Add python.exe to PATH**.
+2. Click **Code → Download ZIP** at the top of this page and extract it.
+3. Double-click **`run.bat`**. The first run sets everything up, which takes a few minutes. After that it starts instantly.
+
+SnipIQ then lives in the **system tray** (bottom-right, near the clock). Right-click its icon for **New Snip**, **Extract Text**, **Shortcut Settings** and **Exit**.
 
 ---
 
@@ -53,24 +73,10 @@ No extra editor window, no extra steps.
 - Screenshots keep the **full resolution** of your screen
 
 ### Everything else
-- Runs quietly in the **system tray** (New Snip, Shortcut Settings, Exit)
+- Runs quietly in the **system tray** (New Snip, Extract Text, Shortcut Settings, Exit)
 - Optional **start with Windows**
 - Single instance: launching it again simply starts a new snip
 - No account, no telemetry, no network code in the app
-
----
-
-## 📥 Download
-
-1. Open the [**Releases**](../../releases) page.
-2. Download **`SnipIQ-Setup.exe`** and run it.
-3. Choose whether you want a desktop shortcut and automatic start.
-
-No Python is needed. Administrator rights are not required.
-
-> **Windows SmartScreen:** the app is not digitally signed, so Windows may show *"Windows protected your PC"*. Click **More info → Run anyway**.
-
-If no release is published yet, build it yourself with the steps below.
 
 ---
 
@@ -119,7 +125,9 @@ To add a language later, put its `.traineddata` file in `%APPDATA%\SnipIQ\tessda
 
 ---
 
-## 🛠 Run from source
+## 🧑‍💻 For developers
+
+### Run from source
 
 **Requirements:** Windows 10 or 11 (64-bit) and [Python 3.13](https://www.python.org/downloads/).
 
@@ -142,7 +150,7 @@ venv\Scripts\python.exe test_ocr.py
 
 ---
 
-## 📦 Build the .exe and installer
+### Build the .exe and installer
 
 **Single `.exe`:**
 
@@ -158,10 +166,11 @@ Publishing a [GitHub Release](../../releases/new) with a tag such as `v2.0.0` st
 
 ---
 
-## 🗂 Project structure
+### Project structure
 
 | File | Purpose |
 |---|---|
+| `run.bat` | One-click setup and start (no installer needed) |
 | `main.py` | Starts the app, tray icon, notifications and single-instance logic |
 | `capture.py` | Frozen screen, floating bar, the four snip modes and the live editor |
 | `annotate.py` | The marks (pen, text, blur and more), moving them and undo / redo |
@@ -208,6 +217,10 @@ Publishing a [GitHub Release](../../releases/new) with a tag such as `v2.0.0` st
 
 <div align="center">
 
+Released under the [MIT License](LICENSE).
+
 Handcrafted with ❤️ by **Md Jahid Hasan Emon**
+
+If SnipIQ helps you, please give it a ⭐
 
 </div>
