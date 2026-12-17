@@ -15,6 +15,7 @@ from ocr import OcrWorker
 from settings import SettingsDialog, load_settings, move_old_startup
 
 SERVER_NAME = "SnipIQ-single-instance"
+VERSION = "2.0"  # shown in the start-up message, so you can tell which version is running
 
 DARK_STYLE = """
 QMainWindow, QDialog, QMessageBox, QColorDialog { background: #202020; }
@@ -92,7 +93,7 @@ class SnipApp:
         self.apply_shortcuts()
         self.hook.start()
         self.tray.show()
-        self.toast.show_message("SnipIQ is running in the system tray.\n" + self.describe())
+        self.toast.show_message(f"SnipIQ {VERSION} is running in the system tray.\n" + self.describe())
 
     def describe(self):
         active = [s for s in self.settings["shortcuts"] if s]
@@ -102,7 +103,7 @@ class SnipApp:
 
     def apply_shortcuts(self):
         self.hook.set_shortcuts(self.settings["shortcuts"])
-        self.tray.setToolTip("SnipIQ - " + self.describe())
+        self.tray.setToolTip(f"SnipIQ {VERSION} - " + self.describe())
 
     def on_tray(self, reason):
         if reason == QSystemTrayIcon.ActivationReason.Trigger:  # left click
