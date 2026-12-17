@@ -73,6 +73,7 @@ class SnipApp:
         self.session = None
         self.dialog = None
         self.pending = False
+        self.pending_tool = "snip"
         self.toast = Toast()
 
         self.ocr = OcrWorker()
@@ -81,6 +82,7 @@ class SnipApp:
         self.tray = QSystemTrayIcon(app_icon())
         self.menu = QMenu()
         self.menu.addAction("New Snip", lambda: self.new_snip(300))
+        self.menu.addAction("Extract Text", lambda: self.new_snip(300, "text"))
         self.menu.addAction("Shortcut Settings", self.show_settings)
         self.menu.addSeparator()
         self.menu.addAction("Exit", self.quit)
@@ -99,27 +101,30 @@ class SnipApp:
         active = [s for s in self.settings["shortcuts"] if s]
         if not active:
             return "No shortcut set. Click the tray icon to take a snip."
-        return "Press " + " or ".join(active) + " to take a snip."
+        text = self.settings.get("text_shortcut")
+        extra = f" Press {text} to copy text." if text else ""
+        return "Press " + " or ".join(active) + " to take a snip." + extra
 
     def apply_shortcuts(self):
-        self.hook.set_shortcuts(self.settings["shortcuts"])
+        self.hook.set_bindings(self.settings["shortcuts"], [self.settings.get("text_shortcut", "")])
         self.tray.setToolTip(f"SnipIQ {VERSION} - " + self.describe())
 
     def on_tray(self, reason):
         if reason == QSystemTrayIcon.ActivationReason.Trigger:  # left click
             self.new_snip(300)
 
-    def on_hotkey(self):
-        self.new_snip(0)
+    def on_hotkey(self, action):
+        self.new_snip(0, "text" if action == "text" else "snip")
 
     def on_hook_failed(self):
         self.toast.show_message("Keyboard shortcuts could not be started. "
                                 "You can still click the tray icon.", 8000)
 
-    def new_snip(self, delay):
+    def new_snip(self, delay, tool="snip"):
         if self.session or self.pending or self.dialog:
             return
         self.pending = True
+        self.pending_tool = tool
         self.toast.hide()
         QTimer.singleShot(delay, self.start_capture)
 
@@ -127,6 +132,8 @@ class SnipApp:
         self.pending = False
         label = next((s for s in self.settings["shortcuts"] if s), "")
         self.session = CaptureSession(label)
+        self.session.tool = self.pending_tool  # "text" starts straight in the text extractor
+        self.pending_tool = "snip"
         self.session.image_captured.connect(self.on_image)
         self.session.text_area_captured.connect(self.on_text_area)
         self.session.color_captured.connect(self.on_color)

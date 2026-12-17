@@ -33,7 +33,7 @@ No extra editor window, no extra steps.
 ## ✨ Features
 
 ### Capture
-- **Global shortcuts:** `Win + Shift + S` and `PrtSc`, both customizable from the tray menu
+- **Global shortcuts:** `Win + Shift + S` and `PrtSc` for snips, `Win + T` for the text extractor, all customizable from the tray menu
 - **Four snip modes:** Rectangle, Window, Full screen and Freeform
 - **Floating dark capture bar** inspired by the Windows 11 Snipping Tool
 - **Multi-monitor support:** the screen under your cursor gets the bar
@@ -80,6 +80,7 @@ If no release is published yet, build it yourself with the steps below.
 | Keys | Action |
 |---|---|
 | `Win + Shift + S` or `PrtSc` | Start a snip (changeable in **Shortcut Settings**) |
+| `Win + T` | Start the text extractor directly (drag over text to copy it; changeable in **Shortcut Settings**) |
 
 ### On the capture screen
 | Keys | Action |

@@ -67,16 +67,21 @@ class KeyMatcher:
     """The decision logic: should this key press be taken by our app?"""
 
     def __init__(self):
-        self.shortcuts = []
+        self.bindings = {}  # (modifiers, key) -> "snip" or "text"
         self.recording = False
         self.swallowed = set()
         self.passed_down = set()  # presses we let through to Windows
 
-    def set_shortcuts(self, texts):
-        self.shortcuts = [p for p in (parse_shortcut(t) for t in texts) if p]
+    def set_bindings(self, snip_shortcuts, text_shortcuts):
+        self.bindings = {}
+        for texts, action in ((snip_shortcuts, "snip"), (text_shortcuts, "text")):
+            for text in texts:
+                parsed = parse_shortcut(text)
+                if parsed:
+                    self.bindings.setdefault(parsed, action)
 
     def handle(self, vk, is_down, mods):
-        """Returns (swallow, event). event is None, ('trigger',) or ('recorded', combo, error)."""
+        """Returns (swallow, event). event is None, ('trigger', action) or ('recorded', combo, error)."""
         if vk in ALL_MODIFIER_VKS or vk == VK_DUMMY:
             return False, None
         if not is_down:
@@ -87,8 +92,8 @@ class KeyMatcher:
                 return True, None
             # Some laptops only report the release of Print Screen.
             if (vk == VK_SNAPSHOT and not seen_press and not self.recording
-                    and (mods, vk) in self.shortcuts):
-                return True, ("trigger",)
+                    and (mods, vk) in self.bindings):
+                return True, ("trigger", self.bindings[(mods, vk)])
             if not (vk == VK_SNAPSHOT and self.recording and not seen_press):
                 return False, None
         elif vk in self.swallowed:  # key is being held down
@@ -102,9 +107,9 @@ class KeyMatcher:
             error = check_new_shortcut(mods, vk)
             combo = "" if error else format_shortcut(mods, vk)
             return True, ("recorded", combo, error)
-        if (mods, vk) in self.shortcuts:
+        if (mods, vk) in self.bindings:
             self.swallowed.add(vk)
-            return True, ("trigger",)
+            return True, ("trigger", self.bindings[(mods, vk)])
         self.passed_down.add(vk)
         return False, None
 
@@ -116,7 +121,7 @@ class KBDLLHOOKSTRUCT(ctypes.Structure):
 
 
 class KeyboardHook(QObject):
-    triggered = pyqtSignal()
+    triggered = pyqtSignal(str)  # "snip" or "text"
     recorded = pyqtSignal(str, str)  # (shortcut, error message)
     failed = pyqtSignal()
 
@@ -126,8 +131,8 @@ class KeyboardHook(QObject):
         self._thread = None
         self._thread_id = None
 
-    def set_shortcuts(self, texts):
-        self.matcher.set_shortcuts(texts)
+    def set_bindings(self, snip_shortcuts, text_shortcuts):
+        self.matcher.set_bindings(snip_shortcuts, text_shortcuts)
 
     def set_recording(self, on):
         self.matcher.recording = on
@@ -178,7 +183,7 @@ class KeyboardHook(QObject):
                             user32.keybd_event(VK_DUMMY, 0, 0, 0)
                             user32.keybd_event(VK_DUMMY, 0, KEYEVENTF_KEYUP, 0)
                         if event[0] == "trigger":
-                            self.triggered.emit()
+                            self.triggered.emit(event[1])
                         else:
                             self.recorded.emit(event[1], event[2])
                     if swallow:

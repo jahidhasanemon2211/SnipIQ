@@ -12,6 +12,7 @@ from ocr import DEFAULT_LANGUAGES, installed_languages, language_name
 APP_NAME = "SnipIQ"
 OLD_NAME = "SnipTool"  # the first version of this app
 DEFAULT_SHORTCUTS = ["Win+Shift+S", "PrtSc"]
+DEFAULT_TEXT_SHORTCUT = "Win+T"
 
 SETTINGS_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), APP_NAME)
 SETTINGS_FILE = os.path.join(SETTINGS_DIR, "settings.json")
@@ -20,7 +21,8 @@ OLD_SETTINGS_FILE = os.path.join(os.path.dirname(SETTINGS_DIR), OLD_NAME, "setti
 
 
 def load_settings():
-    data = {"shortcuts": list(DEFAULT_SHORTCUTS), "ocr_languages": list(DEFAULT_LANGUAGES)}
+    data = {"shortcuts": list(DEFAULT_SHORTCUTS), "text_shortcut": DEFAULT_TEXT_SHORTCUT,
+            "ocr_languages": list(DEFAULT_LANGUAGES)}
     # Keep the settings made in the first version.
     path = SETTINGS_FILE if os.path.exists(SETTINGS_FILE) else OLD_SETTINGS_FILE
     try:
@@ -29,6 +31,8 @@ def load_settings():
         shortcuts = saved.get("shortcuts")
         if isinstance(shortcuts, list) and len(shortcuts) == 2:
             data["shortcuts"] = [str(s) for s in shortcuts]
+        if isinstance(saved.get("text_shortcut"), str):
+            data["text_shortcut"] = saved["text_shortcut"]
         languages = saved.get("ocr_languages")
         if isinstance(languages, list):
             data["ocr_languages"] = [str(code) for code in languages]
@@ -100,21 +104,22 @@ class SettingsDialog(QDialog):
         super().__init__()
         self.settings = settings
         self.hook = hook
-        self.values = list(settings["shortcuts"])
+        self.values = list(settings["shortcuts"]) + [settings.get("text_shortcut", "")]
         self.recording = None
 
         self.setWindowTitle("SnipIQ - Shortcut Settings")
         self.setMinimumWidth(440)
 
         layout = QVBoxLayout(self)
-        intro = QLabel("Click <b>Change</b>, then press the keys you want. Press Esc to cancel.")
+        intro = QLabel("Click <b>Change</b>, then press the keys you want. Press Esc to cancel. "
+                       "The <b>Text extractor</b> shortcut copies the text you drag over.")
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
         grid = QGridLayout()
         self.value_labels = []
         self.change_buttons = []
-        for i, title in enumerate(["Shortcut 1", "Shortcut 2"]):
+        for i, title in enumerate(["Snip shortcut 1", "Snip shortcut 2", "Text extractor"]):
             value = QLabel()
             value.setObjectName("keycap")
             change = QPushButton("Change")
@@ -211,9 +216,9 @@ class SettingsDialog(QDialog):
         if error:
             self.message.setText(error)
         elif combo:
-            other = 1 - index
-            if self.values[other] == combo:
-                self.values[other] = ""
+            for other in range(len(self.values)):
+                if other != index and self.values[other] == combo:
+                    self.values[other] = ""
             self.values[index] = combo
         self.stop_recording()
 
@@ -224,12 +229,13 @@ class SettingsDialog(QDialog):
 
     def restore_defaults(self):
         self.stop_recording()
-        self.values = list(DEFAULT_SHORTCUTS)
+        self.values = list(DEFAULT_SHORTCUTS) + [DEFAULT_TEXT_SHORTCUT]
         self.message.setText("")
         self.refresh()
 
     def save(self):
-        self.settings["shortcuts"] = list(self.values)
+        self.settings["shortcuts"] = list(self.values[:2])
+        self.settings["text_shortcut"] = self.values[2]
         if self.language_list is not None:
             self.settings["ocr_languages"] = [
                 self.language_list.item(i).data(Qt.ItemDataRole.UserRole)
