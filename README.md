@@ -12,6 +12,8 @@ Snip, mark up, hide sensitive details, extract text in many languages and pick c
 ![GUI](https://img.shields.io/badge/GUI-PyQt6-41cd52)
 ![Offline](https://img.shields.io/badge/works-100%25%20offline-4cc2ff)
 ![Version](https://img.shields.io/badge/version-2.0-8e44ad)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Stars](https://img.shields.io/github/stars/jahidhasanemon2211/snipiq?style=social)
 
 <a href="../../releases/latest"><img src="https://img.shields.io/badge/⬇%20Download%20for%20Windows-SnipIQ--Setup.exe-0078d4?style=for-the-badge" alt="Download SnipIQ"></a>
 
@@ -36,6 +38,23 @@ Snip, mark up, hide sensitive details, extract text in many languages and pick c
 3. Double-click **`run.bat`**. The first run sets everything up, which takes a few minutes. After that it starts instantly.
 
 SnipIQ then lives in the **system tray** (bottom-right, near the clock). Right-click its icon for **New Snip**, **Extract Text**, **Shortcut Settings** and **Exit**.
+
+---
+
+## 🤔 Why SnipIQ?
+
+A free, open-source **Snipping Tool alternative for Windows** (a lightweight **Lightshot / Greenshot / ShareX alternative**) with a few things the built-in tool does not have:
+
+| | Windows Snipping Tool | **SnipIQ** |
+|---|---|---|
+| Edit live, right on the screen | ❌ separate window | ✅ |
+| Resize the snip area after selecting | ❌ | ✅ |
+| Blur / pixelate sensitive info | ❌ | ✅ |
+| Copy text from images in **Bangla, Hindi, Arabic, Chinese and 100+ languages** | limited | ✅ offline |
+| Color picker that copies HEX | ❌ | ✅ |
+| Move marks and text after drawing | ❌ | ✅ |
+| Works offline, no account, no telemetry | ✅ | ✅ |
+| Free and open source | ❌ | ✅ MIT |
 
 ---
 
@@ -218,6 +237,8 @@ Publishing a [GitHub Release](../../releases/new) with a tag such as `v2.0.0` st
 <div align="center">
 
 Released under the [MIT License](LICENSE).
+
+**Keywords:** screenshot tool, snipping tool alternative, screen capture, screenshot annotation, blur screenshot, OCR, Bangla OCR, image to text, color picker, Windows 11, PyQt6.
 
 Handcrafted with ❤️ by **Md Jahid Hasan Emon**
 
