@@ -115,6 +115,40 @@ def draw(name, p, color):
         for tip, left, right in heads:
             p.drawLine(QPointF(*tip), QPointF(*left))
             p.drawLine(QPointF(*tip), QPointF(*right))
+    elif name == "ellipse":
+        p.drawEllipse(QRectF(4, 7, 24, 18))
+    elif name == "rounded":
+        p.drawRoundedRect(QRectF(4, 7, 24, 18), 7, 7)
+    elif name == "number":
+        p.drawEllipse(QRectF(4, 4, 24, 24))
+        p.drawLine(QPointF(13, 12), QPointF(17, 9))
+        p.drawLine(QPointF(17, 9), QPointF(17, 23))
+    elif name == "sticker":
+        p.drawEllipse(QRectF(4, 4, 24, 24))
+        p.drawPoint(QPointF(12, 13))
+        p.drawPoint(QPointF(20, 13))
+        p.drawArc(QRectF(9, 10, 14, 13), 200 * 16, 140 * 16)
+    elif name == "eraser":
+        p.drawPolygon(QPolygonF([QPointF(4, 21), QPointF(17, 7), QPointF(27, 15),
+                                 QPointF(18, 25), QPointF(10, 25)]))
+        p.drawLine(QPointF(10.5, 14), QPointF(21, 21))
+    elif name == "qr":
+        for x, y in ((5, 5), (19, 5), (5, 19)):
+            p.drawRect(QRectF(x, y, 8, 8))
+        p.setBrush(QColor(color))
+        for x, y in ((8, 8), (22, 8), (8, 22), (19, 19), (24, 24)):
+            p.drawRect(QRectF(x - 0.5, y - 0.5, 2, 2))
+    elif name == "scroll":
+        p.drawRoundedRect(QRectF(8, 3, 16, 26), 4, 4)
+        p.drawLine(QPointF(16, 9), QPointF(16, 23))
+        p.drawLine(QPointF(16, 23), QPointF(12, 19))
+        p.drawLine(QPointF(16, 23), QPointF(20, 19))
+    elif name == "autoblur":
+        p.drawEllipse(QRectF(4, 8, 18, 18))
+        p.drawEllipse(QRectF(9, 13, 8, 8))
+        for x, y in ((25, 5), (28, 10), (22, 10)):
+            p.drawLine(QPointF(x - 2, y), QPointF(x + 2, y))
+            p.drawLine(QPointF(x, y - 2), QPointF(x, y + 2))
     elif name == "type":
         p.drawLine(QPointF(7, 8), QPointF(25, 8))
         p.drawLine(QPointF(16, 8), QPointF(16, 26))

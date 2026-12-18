@@ -181,6 +181,10 @@ class SettingsDialog(QDialog):
         buttons.addWidget(cancel)
         buttons.addWidget(save)
         layout.addLayout(buttons)
+        credit = QLabel("Handcrafted with ❤️ by Md Jahid Hasan Emon")
+        credit.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        credit.setStyleSheet("color: #8a8a8a; font-size: 11px;")
+        layout.addWidget(credit)
 
         self.timeout = QTimer(self)
         self.timeout.setSingleShot(True)

@@ -23,7 +23,7 @@ jobs:
           python -m pip install -r requirements.txt
 
       - name: Build SnipIQ.exe
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name SnipIQ --icon app.ico --add-data "logo.png;." --collect-all winrt main.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name SnipIQ --icon app.ico --add-data "logo.png;." --collect-all winrt --collect-all zxingcpp main.py
 
       - name: Add Tesseract OCR with many languages (optional)
         continue-on-error: true

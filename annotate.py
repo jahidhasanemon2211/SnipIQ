@@ -12,6 +12,10 @@ COLORS = ["#e81123", "#ff8c00", "#ffe600", "#16c60c", "#0078d4", "#8e44ad",
           "#000000", "#ffffff"]
 FREEHAND = ("pen", "highlighter")
 HIDERS = ("blur", "pixel")  # these cover sensitive details
+BOXES = ("box", "ellipse", "rounded")  # shapes dragged out as a rectangle
+STAMPS = ("number", "sticker")  # placed with a single click
+EMOJIS = ["😀", "😂", "😍", "😎", "😮", "😡", "👍", "👎", "👉", "👆", "✅", "❌",
+          "❓", "❗", "⭐", "❤️", "🔥", "💡", "⚠️", "📌", "🚫", "🎉", "💯", "🔒"]
 
 
 def text_font(size):
@@ -19,6 +23,20 @@ def text_font(size):
     font.setPixelSize(max(6, int(size)))
     font.setBold(True)
     return font
+
+
+def emoji_font(size):
+    font = QFont("Segoe UI Emoji")
+    font.setPixelSize(max(8, int(size)))
+    return font
+
+
+def number_radius(shape):
+    return 10 + shape["width"] * 2
+
+
+def sticker_size(shape):
+    return 24 + shape["width"] * 6
 
 
 def hidden_area(shape, base):
@@ -56,6 +74,25 @@ def draw_shape(p, shape, base):
         p.drawText(QPointF(points[0].x(), points[0].y() + QFontMetricsF(font).ascent()),
                    shape["text"])
         return
+    if kind == "number":
+        radius, center = number_radius(shape), points[0]
+        fill = QColor(shape["color"])
+        p.setPen(QPen(QColor("white" if fill.lightness() < 200 else "#333333"), radius * 0.12))
+        p.setBrush(fill)
+        p.drawEllipse(center, radius, radius)
+        font = text_font(radius * 1.15)
+        p.setFont(font)
+        p.setPen(QColor("white" if fill.lightness() < 150 else "black"))
+        p.drawText(QRectF(center.x() - radius, center.y() - radius, radius * 2, radius * 2),
+                   Qt.AlignmentFlag.AlignCenter, shape["text"])
+        return
+    if kind == "sticker":
+        size, center = sticker_size(shape), points[0]
+        p.setFont(emoji_font(size * 0.8))
+        p.setPen(QColor("black"))
+        p.drawText(QRectF(center.x() - size / 2, center.y() - size / 2, size, size),
+                   Qt.AlignmentFlag.AlignCenter, shape["text"])
+        return
     color, width = QColor(shape["color"]), shape["width"]
     cap = Qt.PenCapStyle.RoundCap
     if kind == "highlighter":
@@ -80,6 +117,12 @@ def draw_shape(p, shape, base):
         pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
         p.setPen(pen)
         p.drawRect(QRectF(start, end).normalized())
+    elif kind == "ellipse":
+        p.drawEllipse(QRectF(start, end).normalized())
+    elif kind == "rounded":
+        rect = QRectF(start, end).normalized()
+        radius = min(rect.width(), rect.height()) * 0.22
+        p.drawRoundedRect(rect, radius, radius)
     elif kind == "arrow":
         dx, dy = end.x() - start.x(), end.y() - start.y()
         length = math.hypot(dx, dy)
@@ -115,8 +158,15 @@ def hit_shape(shape, pt, slack):
         rect = QRectF(points[0].x(), points[0].y(),
                       metrics.horizontalAdvance(shape["text"]), metrics.height())
         return rect.adjusted(-slack, -slack, slack, slack).contains(pt)
+    if kind == "number":
+        c = points[0]
+        return math.hypot(pt.x() - c.x(), pt.y() - c.y()) <= number_radius(shape) + slack
+    if kind == "sticker":
+        c, half = points[0], sticker_size(shape) / 2
+        return QRectF(c.x() - half, c.y() - half, half * 2, half * 2).adjusted(
+            -slack, -slack, slack, slack).contains(pt)
     reach = shape["width"] * (4 if kind == "highlighter" else 1) / 2 + slack
-    if kind == "box" or kind in HIDERS:
+    if kind in BOXES or kind in HIDERS:
         box = QRectF(points[0], points[-1]).normalized()
         return box.adjusted(-reach, -reach, reach, reach).contains(pt)
     if len(points) == 1:
@@ -133,7 +183,8 @@ class Annotations:
 
     def __init__(self):
         self.shapes = []
-        self.history = []  # ("add", shape) or ("move", shape, dx, dy)
+        self.history = []  # ("add", shape), ("move", shape, dx, dy), ("remove", shape, index)
+        # or ("addmany", [shapes])
         self.undone = []
         self.active = None
         self.moving = None
@@ -142,12 +193,37 @@ class Annotations:
         self.tool = "select"
         self.color = COLORS[0]
         self.width_setting = 4
+        self.sticker = EMOJIS[0]
+        self.changed = False  # set by click tools and the eraser, read on release
+        self.erasing = False
+        self.press_scale = 1.0
 
     # --- adding ---
     def add_shape(self, shape):
         self.shapes.append(shape)
         self.history.append(("add", shape))
         self.undone.clear()
+
+    def add_many(self, shapes):
+        if not shapes:
+            return
+        self.shapes.extend(shapes)
+        self.history.append(("addmany", list(shapes)))
+        self.undone.clear()
+
+    def next_number(self):
+        return 1 + max([int(s["text"]) for s in self.shapes if s["kind"] == "number"] or [0])
+
+    def erase_at(self, point):
+        """Removes the top-most mark under the point."""
+        for shape in reversed(self.shapes):
+            if hit_shape(shape, point, 6 * self.press_scale):
+                index = self.shapes.index(shape)
+                self.shapes.pop(index)
+                self.history.append(("remove", shape, index))
+                self.undone.clear()
+                self.changed = True
+                return
 
     def add_text(self, point, text, color, size):
         self.add_shape({"kind": "type", "color": color, "width": size,
@@ -163,6 +239,18 @@ class Annotations:
                     self.move_total = [0.0, 0.0]
                     return True
             return False
+        self.press_scale = scale
+        if self.tool == "eraser":
+            self.erasing = True
+            self.erase_at(point)
+            return True
+        if self.tool in STAMPS:
+            text = str(self.next_number()) if self.tool == "number" else self.sticker
+            self.add_shape({"kind": self.tool, "color": self.color,
+                            "width": self.width_setting * scale, "text": text,
+                            "points": [point]})
+            self.changed = True
+            return True
         self.active = {"kind": self.tool, "color": self.color,
                        "width": self.width_setting * scale, "points": [point]}
         return True
@@ -174,6 +262,8 @@ class Annotations:
             self.move_total[0] += dx
             self.move_total[1] += dy
             self.move_last = point
+        elif self.erasing:
+            self.erase_at(point)
         elif self.active:
             if self.active["kind"] in FREEHAND:
                 self.active["points"].append(point)
@@ -182,6 +272,10 @@ class Annotations:
 
     def release(self):
         """Finishes the current mark. Returns True if something changed."""
+        self.erasing = False
+        if self.changed:
+            self.changed = False
+            return True
         if self.moving:
             dx, dy = self.move_total
             shape, self.moving = self.moving, None
@@ -200,7 +294,18 @@ class Annotations:
     # --- undo / redo ---
     def _apply(self, action, forward):
         kind, shape = action[0], action[1]
-        if kind == "add":
+        if kind == "addmany":
+            if forward:
+                self.shapes.extend(shape)
+            else:
+                gone = {id(item) for item in shape}
+                self.shapes = [item for item in self.shapes if id(item) not in gone]
+        elif kind == "remove":
+            if forward:
+                self.shapes = [item for item in self.shapes if item is not shape]
+            else:
+                self.shapes.insert(min(action[2], len(self.shapes)), shape)
+        elif kind == "add":
             if forward:
                 self.shapes.append(shape)
             else:

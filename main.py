@@ -1,21 +1,25 @@
 """SnipIQ: start this file to run the app."""
 import ctypes
+import os
 import sys
+from datetime import datetime
 
-from PyQt6.QtCore import QTimer, Qt
-from PyQt6.QtGui import QCursor, QGuiApplication
+from PyQt6.QtCore import QStandardPaths, QTimer, Qt
+from PyQt6.QtGui import QCursor, QGuiApplication, QImage
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon
 
-from capture import CaptureSession
+import scancode
+from capture import CREDIT, CaptureSession
 from hotkeys import KeyboardHook
 from icons import app_icon
 import ocr
 from ocr import OcrWorker
+from scrollcap import ScrollCapture
 from settings import SettingsDialog, load_settings, move_old_startup
 
 SERVER_NAME = "SnipIQ-single-instance"
-VERSION = "2.0"  # shown in the start-up message, so you can tell which version is running
+VERSION = "2.1"  # shown in the start-up message, so you can tell which version is running
 
 DARK_STYLE = """
 QMainWindow, QDialog, QMessageBox, QColorDialog { background: #202020; }
@@ -83,8 +87,12 @@ class SnipApp:
         self.menu = QMenu()
         self.menu.addAction("New Snip", lambda: self.new_snip(300))
         self.menu.addAction("Extract Text", lambda: self.new_snip(300, "text"))
+        self.menu.addAction("Read QR Code", lambda: self.new_snip(300, "qr"))
+        self.menu.addAction("Scrolling Capture", lambda: self.new_snip(300, "scroll"))
         self.menu.addAction("Shortcut Settings", self.show_settings)
         self.menu.addSeparator()
+        credit = self.menu.addAction(CREDIT)
+        credit.setEnabled(False)
         self.menu.addAction("Exit", self.quit)
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self.on_tray)
@@ -132,10 +140,13 @@ class SnipApp:
         self.pending = False
         label = next((s for s in self.settings["shortcuts"] if s), "")
         self.session = CaptureSession(label)
-        self.session.tool = self.pending_tool  # "text" starts straight in the text extractor
+        self.session.tool = self.pending_tool  # e.g. "text" starts in the text extractor
         self.pending_tool = "snip"
         self.session.image_captured.connect(self.on_image)
+        self.session.ocr_languages = self.settings.get("ocr_languages")
         self.session.text_area_captured.connect(self.on_text_area)
+        self.session.qr_area_captured.connect(self.on_qr_area)
+        self.session.scroll_area_captured.connect(self.on_scroll_area)
         self.session.color_captured.connect(self.on_color)
         self.session.notice.connect(self.toast.show_message)
         self.session.ended.connect(self.on_ended)
@@ -157,6 +168,59 @@ class SnipApp:
     def on_image(self, image):
         self.app.clipboard().setImage(image)  # copy immediately
         self.toast.show_message("Screenshot copied to clipboard.")
+
+    def on_qr_area(self, image):
+        try:
+            texts = scancode.decode(image)
+        except Exception as error:
+            self.toast.show_message(str(error), 8000)
+            return
+        if not texts:
+            self.toast.show_message("No QR code or barcode found. Select a bigger area that "
+                                    "includes the whole code.", 5000)
+            return
+        text = "\n".join(texts)
+        self.app.clipboard().setText(text)
+        preview = text if len(text) <= 90 else text[:90] + "..."
+        kind = "Link" if text.lower().startswith(("http://", "https://")) else "Text"
+        self.toast.show_message(f"{kind} from the code copied:\n" + preview, 5000)
+
+    def on_scroll_area(self, screen, rect, centre):
+        """Scrolls the window under the chosen area and joins the pictures."""
+        self.pending = True  # no new capture while this runs
+        self.toast.show_message("Scrolling capture starts. Keep the mouse still.\n"
+                                "Press Esc to stop.", 1500)
+        user32 = ctypes.windll.user32
+
+        def grab():
+            shot = screen.grabWindow(0).toImage().convertToFormat(QImage.Format.Format_RGB32)
+            shot.setDevicePixelRatio(1.0)
+            return shot.copy(rect)
+
+        def scroll(notches):
+            QCursor.setPos(centre)
+            user32.mouse_event(0x0800, 0, 0, -120 * notches, 0)  # mouse wheel down
+
+        self.scroller = ScrollCapture(grab, scroll,
+                                      stop_requested=lambda: bool(user32.GetAsyncKeyState(0x1B) & 0x8000))
+        self.scroller.finished.connect(self.on_scroll_done)
+        self.scroller.start(1900)  # the hint above disappears first
+
+    def on_scroll_done(self, image, message):
+        self.pending = False
+        folder = os.path.join(QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.PicturesLocation), "SnipIQ")
+        path = os.path.join(folder, "SnipIQ Scroll " + datetime.now().strftime("%Y-%m-%d %H-%M-%S") + ".png")
+        saved = False
+        try:
+            os.makedirs(folder, exist_ok=True)
+            saved = image.save(path, "PNG")
+        except OSError:
+            pass
+        self.app.clipboard().setImage(image)
+        where = f"\nSaved in Pictures\\SnipIQ" if saved else ""
+        self.toast.show_message(f"{message} Scrolling screenshot ({image.width()} x "
+                                f"{image.height()}) copied.{where}", 6000)
 
     def on_color(self, code):
         self.app.clipboard().setText(code)

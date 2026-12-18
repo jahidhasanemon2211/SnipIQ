@@ -11,7 +11,7 @@ Snip, mark up, hide sensitive details, extract text in many languages and pick c
 ![Python](https://img.shields.io/badge/python-3.13-3776ab)
 ![GUI](https://img.shields.io/badge/GUI-PyQt6-41cd52)
 ![Offline](https://img.shields.io/badge/works-100%25%20offline-4cc2ff)
-![Version](https://img.shields.io/badge/version-2.0-8e44ad)
+![Version](https://img.shields.io/badge/version-2.1-8e44ad)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Stars](https://img.shields.io/github/stars/jahidhasanemon2211/snipiq?style=social)
 
@@ -80,11 +80,18 @@ No extra editor window, no extra steps.
 
 ### Tools on the capture bar
 - **Color picker:** click any pixel on screen to copy its HEX code, with a zoom loupe
+- **QR code and barcode reader:** drag over a code and its text or link is copied (also available in the editor with the **QR** button)
+- **Scrolling capture:** drag over a scrolling window or web page. SnipIQ scrolls it for you and joins the pieces into one long picture. Keep the mouse still and press `Esc` to stop. The result is copied and also saved in `Pictures\SnipIQ`
 - **Text extractor (OCR):** drag over any text to copy it. Reads **Bangla, Hindi, Arabic, Chinese, Japanese and 100+ other languages** offline using Tesseract, with the OCR built into Windows as a fallback
 
 ### Live editor (right on the screen)
 - **Resize live:** drag the handles to make the area smaller or bigger, or drag inside it (Select tool) to move it. Marks you already drew stay in place
-- **Pen**, **Highlighter**, **Line**, **Arrow**, **Box** and **Text**
+- **Pen**, **Highlighter**, **Line**, **Arrow**, **Box**, **Circle / ellipse**, **Rounded box** and **Text**
+- **Numbered steps:** click to drop 1, 2, 3 markers (great for tutorials)
+- **Emoji stickers:** pick an emoji and click to place it
+- **Eraser:** click any mark to remove it (Undo brings it back)
+- **Auto-blur:** one click finds **emails, phone numbers and card numbers** and blurs them. Each blur can still be moved (Move tool) or removed (Eraser)
+- **Share:** copies the picture and opens **WhatsApp, Messenger or Telegram**, then press `Ctrl + V` in a chat
 - **Blur** and **Pixelate** to hide passwords, numbers, faces and other sensitive details
 - **Move tool:** drag any mark or text to a new place
 - Color presets and an adjustable size / strength
@@ -111,6 +118,8 @@ No extra editor window, no extra steps.
 | Keys | Action |
 |---|---|
 | `C` | Color picker |
+| `Q` | QR code / barcode reader |
+| `R` | Scrolling capture |
 | `T` | Text extractor |
 | `Esc` or right-click | Cancel |
 
@@ -119,7 +128,9 @@ No extra editor window, no extra steps.
 |---|---|
 | `S` | Select / adjust the area |
 | `P` `H` `L` `A` `B` `T` | Pen, Highlighter, Line, Arrow, Box, Text |
+| `E` / `D` / `N` / `J` | Ellipse / Rounded box / Numbered step / Emoji sticker |
 | `U` / `X` | Blur / Pixelate |
+| `Z` | Eraser |
 | `V` | Move tool |
 | `Ctrl + Z` / `Ctrl + Y` | Undo / Redo |
 | `Enter` or `Ctrl + C` | Copy and close |
@@ -194,6 +205,9 @@ Publishing a [GitHub Release](../../releases/new) with a tag such as `v2.0.0` st
 | `capture.py` | Frozen screen, floating bar, the four snip modes and the live editor |
 | `annotate.py` | The marks (pen, text, blur and more), moving them and undo / redo |
 | `hotkeys.py` | Global shortcuts using a low-level keyboard hook |
+| `sensitive.py` | Finds emails, phone and card numbers for Auto-blur |
+| `scancode.py` | QR code and barcode reading |
+| `scrollcap.py` | Scrolling capture and stitching |
 | `ocr.py` | Offline text extraction (Tesseract with Windows OCR as a fallback) |
 | `install_ocr.bat` | One-time setup of Tesseract and language packs |
 | `settings.py` | Saved settings, start with Windows and the Shortcut Settings window |
@@ -207,7 +221,8 @@ Publishing a [GitHub Release](../../releases/new) with a tag such as `v2.0.0` st
 ## 🔒 Privacy and security
 
 - The app works **fully offline**. It has no upload, analytics or network code. Only the optional `install_ocr.bat` uses the internet, once, to download language packs.
-- Screenshots go to the **clipboard**. A file is only created when you press **Save**.
+- Screenshots go to the **clipboard**. A file is only created when you press **Save** (scrolling captures are also saved in `Pictures\SnipIQ`).
+- **Auto-blur** and the text extractor read the picture on your PC. Nothing is sent anywhere.
 - **Blur** and **Pixelate** are applied to the saved and copied image itself, so hidden details cannot be recovered.
 - The keyboard hook only recognizes your chosen shortcuts. Typed keys are **never stored or sent anywhere**.
 - Settings are stored in `%APPDATA%\SnipIQ\settings.json`.

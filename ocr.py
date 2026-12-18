@@ -11,7 +11,7 @@ import sys
 import tempfile
 import threading
 
-from PyQt6.QtCore import QObject, Qt, pyqtSignal
+from PyQt6.QtCore import QObject, QRect, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QImage, QPainter
 
 USER_TESSDATA = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")),
@@ -118,6 +118,12 @@ def _tesseract_text(image, languages):
 
 def _prepare(image, max_side, invert=False):
     """Adds a margin and enlarges small text, which makes reading more accurate."""
+    return _prepare_scaled(image, max_side, invert)[0]
+
+
+def _prepare_scaled(image, max_side, invert=False):
+    """Like _prepare, but also returns (picture, scale factor, margin) so that positions
+    found in the prepared picture can be mapped back onto the original."""
     margin = 24
     source = image.convertToFormat(QImage.Format.Format_RGB32)
     if invert:  # light text on a dark background is read better when flipped
@@ -134,10 +140,66 @@ def _prepare(image, max_side, invert=False):
         padded = padded.scaled(int(padded.width() * factor), int(padded.height() * factor),
                                Qt.AspectRatioMode.IgnoreAspectRatio,
                                Qt.TransformationMode.SmoothTransformation)
-    return padded.convertToFormat(QImage.Format.Format_ARGB32)
+    return padded.convertToFormat(QImage.Format.Format_ARGB32), factor, margin
 
 
-def _windows_text(image):
+def _back(x, y, w, h, factor, margin):
+    """A box in the prepared picture -> a box in the original picture."""
+    return QRect(int((x - margin) / factor), int((y - margin) / factor),
+                 max(1, int(w / factor)), max(1, int(h / factor)))
+
+
+def _tesseract_lines(image, languages):
+    """Words with their positions, grouped by line: [[(word, QRect), ...], ...]."""
+    exe = find_tesseract()
+    installed = set(installed_languages())
+    chosen = [code for code in languages if code in installed]
+    if "eng" in installed and "eng" not in chosen:
+        chosen.append("eng")
+    if not exe or not chosen:
+        return []
+    dark = _is_dark(image)
+    for invert in (dark, not dark):
+        ready, factor, margin = _prepare_scaled(image, 6000, invert=invert)
+        ready = ready.convertToFormat(QImage.Format.Format_Grayscale8)
+        handle, path = tempfile.mkstemp(suffix=".png")
+        os.close(handle)
+        try:
+            ready.save(path, "PNG")
+            done = subprocess.run(
+                [exe, path, "stdout", "--tessdata-dir", USER_TESSDATA,
+                 "-l", "+".join(chosen), "--psm", "6", "tsv"],
+                stdin=subprocess.DEVNULL, capture_output=True, timeout=90,
+                env=dict(os.environ, OMP_THREAD_LIMIT="1"),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        lines = {}
+        for row in done.stdout.decode("utf-8", "replace").splitlines()[1:]:
+            cells = row.split("\t")
+            if len(cells) < 12 or not cells[11].strip():
+                continue
+            try:
+                key = tuple(int(c) for c in cells[1:5])
+                x, y, w, h = (int(c) for c in cells[6:10])
+            except ValueError:
+                continue
+            lines.setdefault(key, []).append(
+                (cells[11].strip(), _back(x, y, w, h, factor, margin)))
+        if lines:
+            return list(lines.values())
+    return []
+
+
+def _windows_lines(image):
+    """Words with their positions from the OCR engine built into Windows."""
+    return _windows_text(image, want_words=True)
+
+
+def _windows_text(image, want_words=False):
     """Text found by the OCR engine built into Windows (tries several ways)."""
     import winrt.windows.foundation  # noqa: F401  (needed by the engine)
     import winrt.windows.foundation.collections  # noqa: F401
@@ -183,17 +245,28 @@ def _windows_text(image):
         return SoftwareBitmap.create_copy_from_buffer(
             writer.detach_buffer(), BitmapPixelFormat.BGRA8, ready.width(), ready.height())
 
-    bitmaps = [to_bitmap(_prepare(image, largest)),
-               to_bitmap(_prepare(image, largest, invert=True))]
+    prepared = [_prepare_scaled(image, largest), _prepare_scaled(image, largest, invert=True)]
+    bitmaps = [(to_bitmap(item[0]), item[1], item[2]) for item in prepared]
 
     async def run():
-        for bitmap in bitmaps:
+        for bitmap, factor, margin in bitmaps:
             for engine in engines:
                 result = await engine.recognize_async(bitmap)
                 text = "\n".join(line.text for line in result.lines).strip()
-                if text:
+                if not text:
+                    continue
+                if not want_words:
                     return text
-        return ""
+                lines = []
+                for line in result.lines:
+                    words = []
+                    for word in line.words:
+                        box = word.bounding_rect
+                        words.append((word.text, _back(box.x, box.y, box.width, box.height,
+                                                       factor, margin)))
+                    lines.append(words)
+                return lines
+        return [] if want_words else ""
 
     return asyncio.run(run())
 
@@ -226,5 +299,39 @@ class OcrWorker(QObject):
                 self.finished.emit(recognize(copy, languages), "")
             except Exception as error:
                 self.finished.emit("", str(error))
+
+        threading.Thread(target=work, daemon=True).start()
+
+
+def find_sensitive(image, languages=None):
+    """Rectangles (in the picture's own pixels) around emails, phone numbers and card
+    numbers. Raises an error when no text reading is possible at all."""
+    from sensitive import boxes_from_lines
+    lines = []
+    try:
+        lines = _tesseract_lines(image, languages or DEFAULT_LANGUAGES)
+    except Exception:
+        lines = []
+    if not lines:
+        try:
+            lines = _windows_lines(image)
+        except Exception:
+            if not tesseract_ready():
+                raise
+    return boxes_from_lines(lines)
+
+
+class SensitiveWorker(QObject):
+    """Looks for sensitive details in the background."""
+    found = pyqtSignal(list, str)  # (rectangles, error message)
+
+    def start(self, image, languages=None):
+        copy = image.copy()
+
+        def work():
+            try:
+                self.found.emit(find_sensitive(copy, languages), "")
+            except Exception as error:
+                self.found.emit([], str(error))
 
         threading.Thread(target=work, daemon=True).start()

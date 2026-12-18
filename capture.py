@@ -6,24 +6,36 @@ from ctypes import wintypes
 from datetime import datetime
 
 from PyQt6.QtCore import (QObject, QPoint, QPointF, QRect, QRectF, QSize, QStandardPaths, Qt,
-                          pyqtSignal)
-from PyQt6.QtGui import (QColor, QCursor, QFontMetricsF, QGuiApplication, QImage, QPainter,
+                          QUrl, pyqtSignal)
+from PyQt6.QtGui import (QColor, QCursor, QDesktopServices, QFontMetricsF, QGuiApplication, QImage, QPainter,
                          QPainterPath, QPen, QPolygonF)
 from PyQt6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel,
                              QLineEdit, QMessageBox, QPushButton, QSlider, QToolButton,
                              QVBoxLayout, QWidget)
 
-from annotate import COLORS, Annotations, text_font
+from annotate import COLORS, EMOJIS, Annotations, text_font
 from icons import icon
+from ocr import SensitiveWorker
+
+CREDIT = "Handcrafted with ❤️ by Md Jahid Hasan Emon"
+SHARE_TARGETS = {
+    "whatsapp": ("whatsapp", "whatsapp://", "https://web.whatsapp.com/", "WhatsApp"),
+    "messenger": ("fb-messenger", "fb-messenger://", "https://www.messenger.com/", "Messenger"),
+    "telegram": ("tg", "tg://", "https://web.telegram.org/", "Telegram"),
+}
 
 EDIT_TOOLS = [("select", "Select and adjust the area (S)"), ("pen", "Pen (P)"),
               ("highlighter", "Highlighter (H)"), ("line", "Line (L)"),
-              ("arrow", "Arrow (A)"), ("box", "Box (B)"), ("type", "Text (T)"),
+              ("arrow", "Arrow (A)"), ("box", "Box (B)"), ("ellipse", "Circle / ellipse (E)"),
+              ("rounded", "Rounded box (D)"), ("number", "Numbered step (N)"),
+              ("type", "Text (T)"), ("sticker", "Emoji sticker (J)"),
               ("blur", "Blur sensitive details (U)"),
               ("pixel", "Pixelate sensitive details (X)"),
+              ("eraser", "Eraser: click a mark to remove it (Z)"),
               ("move", "Move marks and text (V)")]
 TOOL_KEYS = {"S": "select", "P": "pen", "H": "highlighter", "L": "line", "A": "arrow",
-             "B": "box", "T": "type", "U": "blur", "X": "pixel", "V": "move"}
+             "B": "box", "E": "ellipse", "D": "rounded", "N": "number", "T": "type",
+             "J": "sticker", "U": "blur", "X": "pixel", "Z": "eraser", "V": "move"}
 
 MODES = [("rectangle", "Rectangle"), ("window", "Window"),
          ("fullscreen", "Full screen"), ("freeform", "Freeform")]
@@ -48,8 +60,23 @@ QPushButton#action:disabled { color: #6f6f6f; }
 QPushButton#primary { background: #0067c0; border: 1px solid #0067c0; padding: 3px 12px;
                       text-align: center; font-size: 12px; }
 QPushButton#primary:hover { background: #1a7fd4; }
+QLabel#credit { color: #8a8a8a; font-size: 10px; }
+QLabel#status { color: #4cc2ff; font-size: 11px; }
+QToolButton#emoji { font-size: 15px; }
 QToolTip { background: #f5f5f5; color: #111111; border: 1px solid #cccccc; padding: 6px; }
 """
+
+
+def scheme_registered(scheme):
+    """Is an app installed that opens links like `whatsapp://`?"""
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, scheme))
+        return True
+    except OSError:
+        return False
 
 
 def list_windows():
@@ -117,7 +144,12 @@ class CaptureBar(QFrame):
         self.color_button.clicked.connect(lambda: session.set_tool("color"))
         self.text_button = self.button("text", "Text extractor (T)", checkable=True)
         self.text_button.clicked.connect(lambda: session.set_tool("text"))
-        for widget in (self.snip_button, self.mode_button, self.color_button, self.text_button):
+        self.qr_button = self.button("qr", "QR code / barcode reader (Q)", checkable=True)
+        self.qr_button.clicked.connect(lambda: session.set_tool("qr"))
+        self.scroll_button = self.button("scroll", "Scrolling capture (R)", checkable=True)
+        self.scroll_button.clicked.connect(lambda: session.set_tool("scroll"))
+        for widget in (self.snip_button, self.mode_button, self.color_button, self.text_button,
+                       self.qr_button, self.scroll_button):
             layout.addWidget(widget)
         layout.addWidget(self.divider())
         close = self.button("close", "Close (Esc)")
@@ -181,6 +213,8 @@ class CaptureBar(QFrame):
         self.snip_button.setChecked(self.session.tool == "snip")
         self.color_button.setChecked(self.session.tool == "color")
         self.text_button.setChecked(self.session.tool == "text")
+        self.qr_button.setChecked(self.session.tool == "qr")
+        self.scroll_button.setChecked(self.session.tool == "scroll")
         self.mode_button.setIcon(icon(self.session.mode))
         for key, item in self.mode_items.items():
             item.setChecked(key == self.session.mode)
@@ -201,8 +235,9 @@ class EditBar(QFrame):
         outer.setContentsMargins(7, 5, 7, 5)
         outer.setSpacing(4)
 
+        # Row 1: the drawing tools.
         top = QHBoxLayout()
-        top.setSpacing(3)
+        top.setSpacing(2)
         group = QButtonGroup(self)
         self.tool_buttons = {}
         for name, tip in EDIT_TOOLS:
@@ -211,15 +246,7 @@ class EditBar(QFrame):
             group.addButton(button)
             top.addWidget(button)
             self.tool_buttons[name] = button
-        top.addSpacing(6)
-        self.undo_button = self.action("Undo", "Undo (Ctrl+Z)", session.undo)
-        self.redo_button = self.action("Redo", "Redo (Ctrl+Y)", session.redo)
-        top.addWidget(self.undo_button)
-        top.addWidget(self.redo_button)
-        top.addWidget(self.action("Save", "Save as a file (Ctrl+S)", session.save))
-        done = self.action("Copy", "Copy and close (Enter)", session.finish_edit)
-        done.setObjectName("primary")
-        top.addWidget(done)
+        top.addSpacing(4)
         close = QToolButton()
         close.setIcon(icon("close"))
         close.setIconSize(QSize(16, 16))
@@ -230,6 +257,7 @@ class EditBar(QFrame):
         top.addWidget(close)
         outer.addLayout(top)
 
+        # Row 2: colors and size.
         bottom = QHBoxLayout()
         bottom.setSpacing(5)
         self.swatches = QButtonGroup(self)
@@ -262,6 +290,74 @@ class EditBar(QFrame):
         bottom.addStretch()
         outer.addLayout(bottom)
 
+        # Row 3 (only while the sticker tool is on): the emoji to place.
+        self.emoji_row = QWidget()
+        emoji_layout = QHBoxLayout(self.emoji_row)
+        emoji_layout.setContentsMargins(0, 0, 0, 0)
+        emoji_layout.setSpacing(1)
+        self.emoji_group = QButtonGroup(self)
+        self.emoji_buttons = {}
+        for emoji in EMOJIS:
+            button = QToolButton()
+            button.setObjectName("emoji")
+            button.setText(emoji)
+            button.setCheckable(True)
+            button.setFixedSize(24, 26)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.clicked.connect(lambda _=False, e=emoji: session.set_sticker(e))
+            self.emoji_group.addButton(button)
+            emoji_layout.addWidget(button)
+            self.emoji_buttons[emoji] = button
+        self.emoji_row.hide()
+        outer.addWidget(self.emoji_row)
+
+        # Row 4 (after pressing Share): where to send it.
+        self.share_row = QWidget()
+        share_layout = QHBoxLayout(self.share_row)
+        share_layout.setContentsMargins(0, 0, 0, 0)
+        share_layout.setSpacing(4)
+        hint = QLabel("Opens the app. Then press Ctrl+V in a chat:")
+        hint.setObjectName("small")
+        share_layout.addWidget(hint)
+        for key, (_, _, _, title) in SHARE_TARGETS.items():
+            share_layout.addWidget(self.action(title, "Copy and open " + title,
+                                               lambda k=key: session.share(k)))
+        share_layout.addStretch()
+        self.share_row.hide()
+        outer.addWidget(self.share_row)
+
+        # Row 5: actions.
+        actions = QHBoxLayout()
+        actions.setSpacing(4)
+        self.undo_button = self.action("Undo", "Undo (Ctrl+Z)", session.undo)
+        self.redo_button = self.action("Redo", "Redo (Ctrl+Y)", session.redo)
+        actions.addWidget(self.undo_button)
+        actions.addWidget(self.redo_button)
+        actions.addSpacing(4)
+        actions.addWidget(self.action("Auto-blur", "Find emails, phone numbers and card "
+                                      "numbers and blur them", session.auto_blur,
+                                      "autoblur"))
+        actions.addWidget(self.action("QR", "Read the QR code / barcode in this area and "
+                                      "copy its text", session.read_qr, "qr"))
+        self.share_button = self.action("Share", "Send to WhatsApp, Messenger or Telegram",
+                                        self.toggle_share)
+        actions.addWidget(self.share_button)
+        actions.addStretch()
+        actions.addWidget(self.action("Save", "Save as a file (Ctrl+S)", session.save))
+        done = self.action("Copy", "Copy and close (Enter)", session.finish_edit)
+        done.setObjectName("primary")
+        actions.addWidget(done)
+        outer.addLayout(actions)
+
+        self.status = QLabel("")
+        self.status.setObjectName("status")
+        self.status.hide()
+        outer.addWidget(self.status)
+        credit = QLabel(CREDIT)
+        credit.setObjectName("credit")
+        credit.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        outer.addWidget(credit)
+
         self.setStyleSheet(BAR_STYLE)
         self.refresh()
         self.adjustSize()
@@ -276,18 +372,42 @@ class EditBar(QFrame):
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         return button
 
-    def action(self, text, tip, callback):
+    def action(self, text, tip, callback, icon_name=None):
         button = QPushButton(text)
         button.setObjectName("action")
         button.setToolTip(tip)
+        if icon_name:
+            button.setIcon(icon(icon_name))
+            button.setIconSize(QSize(14, 14))
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         button.clicked.connect(lambda _=False: callback())
         return button
+
+    def toggle_share(self):
+        self.share_row.setVisible(not self.share_row.isVisible())
+        self.relayout()
+
+    def set_status(self, text):
+        self.status.setText(text)
+        self.status.setVisible(bool(text))
+        self.relayout()
+
+    def relayout(self):
+        self.adjustSize()
+        overlay = self.parentWidget()
+        if overlay is not None and hasattr(overlay, "place_edit_bar"):
+            overlay.place_edit_bar()
 
     def refresh(self):
         marks = self.session.annotations
         for name, button in self.tool_buttons.items():
             button.setChecked(name == marks.tool)
+        for emoji, button in self.emoji_buttons.items():
+            button.setChecked(emoji == marks.sticker)
+        want = marks.tool == "sticker"
+        if self.emoji_row.isVisible() != want:
+            self.emoji_row.setVisible(want)
+            self.relayout()
         self.undo_button.setEnabled(bool(marks.history))
         self.redo_button.setEnabled(bool(marks.undone))
 
@@ -581,13 +701,15 @@ class Overlay(QWidget):
                 p.setRenderHint(QPainter.RenderHint.Antialiasing)
                 p.setPen(outline)
                 p.drawPath(path)
-        elif tool in ("snip", "text") and self.start is not None:
+        elif tool in ("snip", "text", "qr", "scroll") and self.start is not None:
             self.reveal(p, self.selection(), outline)
         elif tool == "color" and self.current is not None and self.underMouse():
             self.draw_loupe(p)
 
         hints = {"color": "Click any pixel to copy its HEX color code",
-                 "text": "Drag over text to copy it"}
+                 "text": "Drag over text to copy it",
+                 "qr": "Drag over a QR code or barcode to copy what it says",
+                 "scroll": "Drag over the scrolling area. Keep the mouse still. Esc stops"}
         if tool in hints and self.bar:
             box = QRect(0, self.height() - 80, self.width(), 36)
             width = p.fontMetrics().horizontalAdvance(hints[tool]) + 32
@@ -597,6 +719,10 @@ class Overlay(QWidget):
             p.drawRoundedRect(pill, 8, 8)
             p.setPen(QColor("white"))
             p.drawText(pill, Qt.AlignmentFlag.AlignCenter, hints[tool])
+        if self.bar and tool != "color":  # the credit line, always visible
+            p.setPen(QColor(255, 255, 255, 150))
+            p.drawText(QRect(0, self.height() - 32, self.width(), 20),
+                       Qt.AlignmentFlag.AlignCenter, CREDIT)
 
     def paint_edit(self, p, full):
         p.save()
@@ -727,6 +853,10 @@ class Overlay(QWidget):
             return
         if tool == "text":
             self.session.finish_text(self.image.copy(rect))
+        elif tool == "qr":
+            self.session.finish_qr(self.image.copy(rect))
+        elif tool == "scroll":
+            self.session.finish_scroll(self, rect)
         else:
             self.session.pick(self, rect)
 
@@ -758,6 +888,10 @@ class Overlay(QWidget):
             self.session.set_tool("color")
         elif key == Qt.Key.Key_T:
             self.session.set_tool("text")
+        elif key == Qt.Key.Key_Q:
+            self.session.set_tool("qr")
+        elif key == Qt.Key.Key_R:
+            self.session.set_tool("scroll")
 
     def edit_key(self, event):
         key = event.key()
@@ -788,6 +922,8 @@ class CaptureSession(QObject):
     image_captured = pyqtSignal(QImage)
     text_area_captured = pyqtSignal(QImage)
     color_captured = pyqtSignal(str)
+    qr_area_captured = pyqtSignal(QImage)
+    scroll_area_captured = pyqtSignal(object, QRect, QPoint)  # screen, area, centre on screen
     notice = pyqtSignal(str)
     ended = pyqtSignal()
 
@@ -804,6 +940,10 @@ class CaptureSession(QObject):
         self.annotations = None
         self.sel = None  # the chosen area, in screenshot pixels
         self.mask = None  # the outline for freeform snips
+        self.ocr_languages = None  # set by the app, used by Auto-blur
+        self.sensitive = SensitiveWorker()
+        self.sensitive.found.connect(self.on_sensitive)
+        self.finding = False
 
     def start(self):
         cursor = QCursor.pos()
@@ -916,6 +1056,62 @@ class CaptureSession(QObject):
         self.edit_overlay.edit_bar.refresh()
         self.edit_overlay.update_cursor(self.edit_overlay.mapFromGlobal(QCursor.pos()))
 
+    def set_sticker(self, emoji):
+        self.annotations.sticker = emoji
+        self.set_edit_tool("sticker")
+
+    def status(self, text):
+        if self.edit_overlay and self.edit_overlay.edit_bar:
+            self.edit_overlay.edit_bar.set_status(text)
+
+    # --- Auto-blur, QR and sharing ---
+    def auto_blur(self):
+        if self.stage != "edit" or self.finding:
+            return
+        self.edit_overlay.commit_text()
+        area = self.sel.toAlignedRect().intersected(self.edit_overlay.image.rect())
+        self.finding = True
+        self.status("Looking for emails, phone numbers and card numbers...")
+        self.sensitive.start(self.edit_overlay.image.copy(area), self.ocr_languages)
+
+    def on_sensitive(self, rects, error):
+        self.finding = False
+        if not self.active or self.stage != "edit":
+            return
+        if error:
+            self.status("Auto-blur could not read the text: " + error[:120])
+            return
+        if not rects:
+            self.status("Nothing sensitive found. You can still blur by hand (U).")
+            return
+        offset = self.sel.toAlignedRect().topLeft()
+        shapes = []
+        for rect in rects:
+            rect = rect.translated(offset)
+            shapes.append({"kind": "blur", "color": self.annotations.color, "width": 5,
+                           "points": [QPointF(rect.topLeft()), QPointF(rect.bottomRight())]})
+        self.annotations.add_many(shapes)
+        self.after_edit()
+        self.status(f"Blurred {len(shapes)} item(s). Move them (V) or erase them (Z) if "
+                    "needed. Ctrl+Z undoes all.")
+
+    def read_qr(self):
+        if self.stage != "edit":
+            return
+        self.edit_overlay.commit_text()
+        area = self.sel.toAlignedRect().intersected(self.edit_overlay.image.rect())
+        self.finish_qr(self.edit_overlay.image.copy(area))
+
+    def share(self, target):
+        if self.stage != "edit":
+            return
+        scheme, app_url, web_url, title = SHARE_TARGETS[target]
+        self.finish_edit(f"Screenshot copied. Open a chat in {title} and press Ctrl+V.")
+        if scheme_registered(scheme):
+            QDesktopServices.openUrl(QUrl(app_url))
+        else:
+            QDesktopServices.openUrl(QUrl(web_url))
+
     def set_color(self, value):
         self.annotations.color = value
 
@@ -994,6 +1190,18 @@ class CaptureSession(QObject):
     def finish_text(self, image):
         if self.close():
             self.text_area_captured.emit(image)
+            self.ended.emit()
+
+    def finish_qr(self, image):
+        if self.close():
+            self.qr_area_captured.emit(image)
+            self.ended.emit()
+
+    def finish_scroll(self, overlay, rect):
+        centre = overlay.origin + overlay.to_widget(rect).center().toPoint()
+        screen = overlay.screen()
+        if self.close():
+            self.scroll_area_captured.emit(screen, QRect(rect), centre)
             self.ended.emit()
 
     def finish_color(self, code):
